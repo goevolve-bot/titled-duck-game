@@ -1,0 +1,7 @@
+*.rbxl
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxmx
+.DS_Store
+sourcemap.json
+__pycache__/
