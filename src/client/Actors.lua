@@ -158,6 +158,12 @@ end
 
 function Actors.loot(parent, id)
     local m = model(parent,id)
+    if id=="hours" or id=="closed" then
+        local open = id=="hours"
+        S.sign(m,open and "OPEN   8 - 6" or "CLOSED",V(3.75,1.37,0.21),CF(),open and "28795E" or "C64C43",paper)
+        m.WorldPivot=CF()
+        return m
+    end
     if id=="phone" then
         part(m,"Lilac case",V(1.07,1.82,0.2),V(0,0,0),"A69FDB")
         part(m,"Bezel",V(1.01,1.76,0.06),V(0,0,0.11),ink)

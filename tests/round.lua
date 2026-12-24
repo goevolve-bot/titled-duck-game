@@ -4,10 +4,11 @@ Vec.__index = Vec
 local function v(x,y,z) return setmetatable({X=x,Y=y,Z=z},Vec) end
 function Vec:Lerp(b,t) return v(self.X+(b.X-self.X)*t,self.Y+(b.Y-self.Y)*t,self.Z+(b.Z-self.Z)*t) end
 Vector3 = {new=v}
+math.atan2 = math.atan2 or math.atan
 math.clamp = math.clamp or function(n,a,b) return math.max(a,math.min(n,b)) end
 local shared = {Village="src.shared.Village",Getaway="src.shared.Getaway"}
 game = {GetService=function() return {DuckShared=shared} end}
-script = {Parent={Seller="src.server.Seller",Drive="src.server.Drive"}}
+script = {Parent={Guide="src.client.Guide",Pranks="src.server.Pranks",Seller="src.server.Seller",Drive="src.server.Drive"}}
 local Round = require("src.server.Round")
 local Q, G = require(shared.Village), require(shared.Getaway)
 local Guide = require("src.client.Guide")
@@ -44,13 +45,26 @@ test("solo checklist, alternative ingredients, title gating and restart",functio
     r:act(1,Q.stations.picnic.pos,"use",44)
     r:act(1,Q.pumpkin,"use",45)
     r:step({},47,0.1)
+    local s=Q.scales
+    r:step({v(s.X,3.47,s.Z)},53,0.1)
+    r:step({v(s.X,3,s.Z)},53.1,0.1)
+    r:act(1,Q.items.hours.home,"use",54)
+    r:act(1,Q.stations.hide.pos,"use",55)
+    r:act(1,Q.items.closed.home,"use",56)
+    r:act(1,Q.stations.closing.pos,"use",57)
+    r:act(1,Q.jamJar,"use",58)
+    for i=0,Q.printGoal do
+        r:step({v(Q.jamPool.X-i*2.8,1.5,Q.jamPool.Z)},59+i*0.25,0.2)
+    end
+    assert(r.state.done.jam and r.state.done.scales and r.state.done.closing)
+
     assert(Q.ready(r.state))
     assert(Q.jobs[Guide.next(r.state,6)].id=="crown")
-    r:act(1,Q.crown,"quack",48)
-    assert(r.state.score==11 and r.state.restart==72)
-    r:act(1,Q.crown,"quack",49)
-    assert(r.state.score==11 and r.state.restart==72)
-    assert(Round.new(72).state.score==0)
+    r:act(1,Q.crown,"quack",64)
+    assert(r.state.score==14 and r.state.restart==88)
+    r:act(1,Q.crown,"quack",65)
+    assert(r.state.score==14 and r.state.restart==88)
+    assert(Round.new(88).state.score==0)
 end)
 
 test("butcher guards latch, quack and three alternating pecks free ducks",function()
@@ -114,7 +128,7 @@ local function carReady()
     r:step({G.pads[1],G.pads[1]},2,0.1)
     assert(not r.state.open)
     r:step({G.pads[1],G.pads[2]},3,0.1)
-    assert(r.state.open and Q.total(r.state)==12)
+    assert(r.state.open and Q.total(r.state)==16)
     assert(not r:act(1,G.start,"use",4))
     assert(r:act(2,G.key,"use",5)=="keys")
     assert(r:act(1,G.start,"use",6)=="steer")
@@ -142,7 +156,7 @@ test("two pad break-in, seat permissions, brake and disconnection",function()
     r:leave(2)
     assert(d.speed==0 and r.state.pedals==nil)
     r:step({G.start},10,0.1)
-    assert(Q.total(r.state)==11)
+    assert(Q.total(r.state)==14)
     assert(r:act(1,G.start,"use",11)=="exit")
 end)
 
@@ -347,9 +361,156 @@ test("Xbox steering, trigger priority, drift filtering and reverse objective nav
     assert(Controls.padVerb("pedals",{gas})=="gas")
     assert(Controls.padVerb("pedals",{gas,brake})=="brake")
     local s=Round.new(0).state
-    assert(Q.jobs[Guide.next(s,1,-1)].id=="bowling")
+    assert(Q.jobs[Guide.next(s,1,-1)].id=="jam")
     s.coop=true
     assert(Q.jobs[Guide.next(s,1,-1)].id=="drive")
+end)
+
+test("scale needs a new landing on the pan during a sale",function()
+    local r=Round.new(0)
+    local a,p=v(-35,3.45,-13),v(-35,3.0,-13)
+    r:step({a},1,0.05)
+    r:step({p},1.1,0.05)
+    r:step({p},5,0.05)
+    assert(not r.state.done.scales)
+    r:step({a},5.2,0.05)
+    r:step({v(-31,3,-13)},5.3,0.05)
+    assert(not r.state.done.scales)
+    r:step({a},6,0.05)
+    r:step({p},6.1,0.05)
+    assert(r.state.weighedAt==6.1 and r.state.score==1)
+end)
+
+test("CLOSED needs a vacant post and two ducks can carry separate signs",function()
+    local r=Round.new(0)
+    local post=Q.stations.closing.pos
+    assert(r:act(2,Q.items.closed.home,"use",1)=="grab")
+    assert(Guide.verb(r.state,post,"closed",2)=="Drop")
+    assert(r:act(1,post,"use",2)=="grab")
+    assert(Q.holding(r.state,1)=="hours")
+    assert(not Q.near(r.state,post,"closed"))
+    assert(r:act(1,Q.stations.hide.pos,"use",3)=="deliver")
+    assert(r.state.hiddenHours and r.state.score==0)
+    assert(Guide.verb(r.state,post,"closed",2)=="Hang")
+    r:act(2,post,"use",4)
+    assert(r.state.done.closing and r.state.score==1)
+    assert(not r.state.done.hide and not Q.holding(r.state,2))
+    local nextRound=Round.new(100)
+    assert(not nextRound.state.hiddenHours and not nextRound.state.items.hours.used)
+end)
+
+test("jam needs real steps, ignores idling and washes off in water",function()
+    local r=Round.new(0)
+    local dip=v(31,1.55,-19)
+    assert(Guide.verb(r.state,Q.jamJar,nil,1)=="Tip")
+    assert(r:act(1,Q.jamJar,"use",1)=="tip")
+    for i=1,8 do r:step({dip},2+i/10,0.1) end
+    assert(#r.state.tracks==0)
+    r:step({v(31,1.5,-15)},3,0.1)
+    r:step({v(31,1.5,-15)},3.1,0.1)
+    assert(#r.state.tracks==1)
+    r:step({v(20,1.5,0)},4,0.1)
+    r:step({v(31,1.5,-12)},5,0.1)
+    assert(#r.state.tracks==1)
+    r:step({dip,dip},6,0.1)
+    for i=1,8 do
+        r:step({v(31-i*3,1.55,-19),v(31+i*3,1.55,-19)},6+i/4,0.1)
+    end
+    assert(#r.state.tracks==10 and r.state.done.jam and r.state.score==1)
+end)
+
+local function board()
+    local r=Round.new(0)
+    local a,b=Q.cartPoint(r.state),Q.cartPoint(r.state,-3.5)
+    assert(not r:act(1,a,"use",0.5))
+    r:step({a,b},1,0.1)
+    assert(r:act(1,a,"use",2)=="ride")
+    assert(not r:act(2,Q.spawn,"use",2))
+    assert(r:act(2,b,"use",3)=="push")
+    return r
+end
+
+test("trolley requires a passenger and continuous pushing through all three stands",function()
+    local r=board()
+    local c=r.state.cart
+    local x=c.x
+    for i=1,4 do r:step({Q.cartPoint(r.state),Q.cartPoint(r.state,-3.5)},4+i*0.1,0.1) end
+    assert(c.x==x and c.hits==0)
+    for i=1,50 do
+        r:step({Q.cartPoint(r.state),v(x-3.5+i,1.5,Q.cartZ)},5+i*0.1,0.1)
+    end
+    assert(c.hits==3 and r.state.done.trolley and r.state.score==1)
+    assert(not c.rider and not c.pusher and not Q.cartAction(r.state,1,Q.cartPoint(r.state)))
+end)
+
+test("trolley stops on release, runaway input, disconnection or a missing rider",function()
+    local r=board()
+    local c=r.state.cart
+    r:step({Q.cartPoint(r.state),v(55,1.5,Q.cartZ)},4,0.1)
+    assert(not c.pusher and c.rider==1 and c.hits==0)
+    assert(r:act(3,Q.cartPoint(r.state,-3.5),"use",5)=="push")
+    assert(r:act(3,Q.cartPoint(r.state,-3.5),"use",6)=="release")
+    assert(r:act(1,Q.cartPoint(r.state),"use",7)=="hopoff")
+    r=board()
+    r:leave(2)
+    r:step({Q.cartPoint(r.state)},4,0.1)
+    assert(not r.state.cart.rider and not r.state.cart.pusher and not r.state.coop)
+    r=board()
+    r:step({[2]=Q.cartPoint(r.state,-3)},4,0.1,2)
+    assert(not r.state.cart.rider and not r.state.cart.pusher)
+end)
+
+test("co-op count stays consistent after the getaway, a departure and a new join",function()
+    local r=Round.new(0)
+    local s=r.state
+    assert(#Q.titles==#Q.jobs+1 and Q.total(s)==14)
+    r:step({Q.spawn,Q.spawn},1,0.1)
+    assert(Q.total(s)==16)
+    for _,job in ipairs(Q.jobs) do
+        if job.id~="crown" and job.id~="trolley" then r:finish(job.id,2) end
+    end
+    assert(not Q.ready(s))
+    r:step({Q.spawn},3,0.1)
+    assert(Q.total(s)==15 and Q.ready(s))
+    r:step({Q.spawn,Q.spawn},4,0.1)
+    assert(not Q.ready(s))
+    r:finish("trolley",5)
+    assert(Q.ready(s))
+end)
+
+local Thoughts=require("src.client.Thoughts")
+local keys={use="X",jump="A",quack="B",dash="RB"}
+test("a private thought appears after lingering, fades on movement and respects cooldown",function()
+    local r=Round.new(0)
+    local h=Thoughts.new()
+    local function at(t,p) return h:tick(r.state,1,p or Q.spawn,1,t,keys) end
+    for i=0,23 do assert(not at(i)) end
+    assert(at(24):find("key"))
+    assert(not at(25,v(8,1.5,22)))
+    for i=26,65 do assert(not at(i)) end
+    assert(at(66):find("pecks"))
+    r:finish("cats",67)
+    assert(not at(67))
+end)
+
+test("wandering, retry grace, progress, input-specific hints and independent players",function()
+    local r=Round.new(0)
+    local a,b=Thoughts.new(),Thoughts.new()
+    local barn=Q.stations.rescue.pos
+    assert(not a:tick(r.state,1,barn,1,0,keys))
+    assert(not b:tick(r.state,2,Q.spawn,1,0,keys))
+    for i=1,3 do a:attempt("use",i*0.5) end
+    assert(not a:tick(r.state,1,barn,1,2,keys))
+    assert(a:tick(r.state,1,barn,1,3,keys):find("X"))
+    for i=1,64 do assert(not b:tick(r.state,2,v(i%2*16,1.5,20),1,i,keys)) end
+    assert(b:tick(r.state,2,Q.spawn,1,65,keys))
+    local h=Thoughts.new()
+    h:tick(r.state,1,barn,1,0,keys)
+    for i=1,3 do h:attempt("use",i*0.5) end
+    r.state.pecks=1
+    assert(not h:tick(r.state,1,barn,1,3,keys))
+    r.state.finished=4
+    for i=4,85 do assert(not h:tick(r.state,1,barn,1,i,keys)) end
 end)
 
 print(n.." scenarios passed")

@@ -43,21 +43,15 @@ local function approach(a,b,amount)
     return a+math.clamp(b-a,-amount,amount)
 end
 
-function Drive:step(positions,now,dt,connected)
+function Drive:step(positions,now,dt)
     local state = self.state
     if state.finished or state.done.drive then return end
-    local count, a, b = 0,nil,nil
+    local a,b
     for uid,pos in pairs(positions) do
-        count = count+1
         if G.close(pos,G.pads[1],2.25) then a=uid end
         if G.close(pos,G.pads[2],2.25) then b=uid end
     end
-    count = connected or count
     local changed = false
-    if state.coop~=(count>=2) then
-        state.coop = count>=2
-        changed = true
-    end
     if not state.open and (a~=state.padA or b~=state.padB) then
         state.padA, state.padB = a,b
         if a and b and a~=b then state.open = true end

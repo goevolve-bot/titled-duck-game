@@ -323,6 +323,23 @@ end
 
 local function market(parent)
     local m = model(parent,"Buttercup Market")
+    -- The scale must support the invisible duck rig. Its top is exactly scaleHeight.
+    disc(m,"Scales base",3.85,1.1,Q.scales+V(0,0.55,0),pine,true)
+    disc(m,"Brass pan",4.3,Q.scaleHeight-1.1,Q.scales+V(0,(1.1+Q.scaleHeight)/2,0),gold,true)
+    part(m,"Dial stand",V(0.22,3.4,0.21),Q.scales+V(0,1.7,-2.2),pine)
+    local post = Q.stations.closing.pos
+    part(m,"Market post",V(0.4,3.75,0.42),post+V(0,1.88,-0.5),timber)
+    part(m,"Hanger",V(4.4,0.25,0.38),post+V(0,3.65,0),timber)
+    local bin = Q.stations.hide.pos
+    part(m,"Crate base",V(4.3,0.28,2.55),bin+V(0,0.16,0),timber)
+    for _,sign in ipairs({-1,1}) do
+        part(m,"Crate end",V(0.22,1.48,2.55),bin+V(sign*2,0.75,0),"BC754A")
+        for row=1,3 do
+            part(m,"Crate board",V(4,0.36,0.18),bin+V(0,row*0.44,sign*1.18),"DC9858")
+        end
+    end
+    part(m,"Spare sign rack",V(3.8,0.75,1.4),V(17.8,0.37,-22.1),timber)
+
     stall(m,-37,"ROOTS & CO.","7ABB92",{"FFA542","94C95A","9F4563"})
     stall(m,-51,"ORCHARD","DC8470",{"B74658","98C565","FAD277"})
     stall(m,37,"BUN BAKERY","D98697",{"EDB079","F9CF91"})

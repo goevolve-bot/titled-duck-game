@@ -5,6 +5,7 @@ local Q, color = require(Shared.Village), require(Shared.Shapes).color
 local G = require(Shared:WaitForChild("Getaway"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 local Guide = require(script.Parent:WaitForChild("Guide"))
+local Thoughts = require(script.Parent:WaitForChild("Thoughts"))
 local Hud = {}
 Hud.__index = Hud
 local paper, ink, green, gold, faint = "FFF6DE","263F48","367A6B","FFCC67","E9E7D2"
@@ -47,13 +48,61 @@ local keys = {
     {"poo","Poo","P","Y",Enum.KeyCode.P,Enum.KeyCode.ButtonY},
 }
 
-function Hud.new(send)
-    local self = setmetatable({index=1,expires=0,rows={},buttons={},ready={},send=send},Hud)
+local function thoughtCloud(playerGui)
+    local bubble=Instance.new("BillboardGui")
+    bubble.Name="DuckThought"
+    bubble.ResetOnSpawn=false
+    bubble.Size=px(252,108)
+    bubble.AlwaysOnTop=true
+    bubble.StudsOffsetWorldSpace=Vector3.new(0,5.65,0)
+    bubble.Enabled=false
+    bubble.Parent=playerGui
+    local function puff(x,y,d)
+        box(bubble,"Frame",px(x,y),px(d,d),paper,d)
+    end
+    puff(4,15,60)
+    puff(45,5,67)
+    puff(106,0,69)
+    puff(162,7,64)
+    puff(190,17,58)
+    box(bubble,"Frame",px(12,16),px(228,64),paper,28)
+    puff(81,82,14)
+    puff(102,97,8)
+    local words=text(bubble,"",px(15,12),px(222,64),14,ink)
+    words.TextWrapped=true
+    return bubble,words
+end
+
+local shortcuts={
+    keyboard={use="E",quack="Q",jump="Space",dash="F"},
+    pad={use="X",quack="B",jump="A",dash="RB"},
+    touch={use="Tap Use",quack="Tap Quack",jump="Jump",dash="Dash"},
+}
+
+local pageRows=8
+function Hud:page(number)
+    local total=math.ceil(#Q.jobs/pageRows)
+    self.pageNumber=(number-1)%total+1
+    self.pageButton.Text="Page "..self.pageNumber.."/"..total.."   ›"
+    for i,row in ipairs(self.rows) do
+        row.Visible=math.ceil(i/pageRows)==self.pageNumber
+    end
+end
+
+function Hud.new(transmit)
+    local self = setmetatable({index=1,expires=0,rows={},buttons={},ready={}},Hud)
+    self.thoughts=Thoughts.new()
+    local function send(verb)
+        if self.state and self.state.cart.rider==Players.LocalPlayer.UserId and verb~="use" then return end
+        self.thoughts:attempt(verb,workspace:GetServerTimeNow())
+        transmit(verb)
+    end
     local gui = Instance.new("ScreenGui")
     gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "TitledDuckGame",false,5
     gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
     self.gui = gui
-    local panelHeight = 114 + #Q.jobs*38
+    self.bubble,self.words=thoughtCloud(gui.Parent)
+    local panelHeight = 150 + pageRows*38
     local panel, pScale = scaled(gui,302,panelHeight,Vector2.new(0,0),px(13,10))
     local header = text(panel,"",px(0,0),px(302,68),17,paper,ink,true)
     local brand = text(header,"Titled Duck Game",px(14,6),px(206,28),23,paper)
@@ -73,7 +122,7 @@ function Hud.new(send)
     header.Activated:Connect(toggle)
     self.toggleHint.Activated:Connect(toggle)
     for i, job in ipairs(Q.jobs) do
-        local row = text(sheet,"",px(7,35+(i-1)*38),px(288,35),14,ink,faint,true)
+        local row = text(sheet,"",px(7,35+((i-1)%pageRows)*38),px(288,35),14,ink,faint,true)
         row.TextXAlignment = Enum.TextXAlignment.Left
         row.Activated:Connect(function()
             if self.state and not self.state.done[job.id] then
@@ -85,6 +134,9 @@ function Hud.new(send)
         end)
         self.rows[i] = row
     end
+    self.pageButton=text(sheet,"",px(7,35+pageRows*38),px(288,29),14,paper,green,true)
+    self.pageButton.Activated:Connect(function() self:page(self.pageNumber+1) end)
+    self:page(1)
     local guide,gScale = scaled(gui,455,76,Vector2.new(0.5,0),UDim2.new(0.5,0,0,10))
     self.guide = guide
     local card = box(guide,"TextButton",px(0,0),px(455,76),ink)
@@ -106,7 +158,7 @@ function Hud.new(send)
         self.buttons[i] = btn
     end
 
-    self.controls = Controls.new(self.buttons,send)
+    self.controls = Controls.new(self.buttons,transmit)
     local function layout()
         local size = gui.AbsoluteSize
         local compact = size.X<940 or size.Y<535 or Input.TouchEnabled
@@ -141,6 +193,7 @@ function Hud.new(send)
         if handled then return end
         local key = input.KeyCode
         if key==Enum.KeyCode.T or key==Enum.KeyCode.DPadUp then toggle() end
+        if key==Enum.KeyCode.DPadDown then sheet.Visible=true self:page(self.pageNumber+1) guide.Visible=gui.AbsoluteSize.X>=590 end
         if key==Enum.KeyCode.DPadLeft then cycle(-1) end
         if key==Enum.KeyCode.DPadRight then cycle(1) end
         if key==Enum.KeyCode.R or key==Enum.KeyCode.ButtonL1 then cycle(1) end
@@ -158,12 +211,18 @@ end
 
 function Hud:refresh()
     local state = self.state
+    if self.lastSelection~=self.index then
+        self:page(math.ceil(self.index/pageRows))
+        self.lastSelection=self.index
+    end
     self.title.Text = Q.titles[state.finished and #Q.titles or state.score+1]
     self.score.Text = state.score.." / "..Q.total(state)
     for i,job in ipairs(Q.jobs) do
         local done, chosen = state.done[job.id],i==self.index
         self.rows[i].Text = "   "..(done and "✓  " or (chosen and "›   " or "    "))..job.label..Guide.count(state,job.id)
-        if job.id=="drive" and not done and not state.coop then self.rows[i].Text="    Getaway   ·   Needs two ducks" end
+        if job.coop and not done and not state.coop then
+            self.rows[i].Text="    "..job.label.."   ·   2 ducks"
+        end
         self.rows[i].TextColor3 = color(done and green or ink)
         self.rows[i].BackgroundColor3 = color(done and "D8E8C8" or (chosen and gold or faint))
     end
@@ -184,11 +243,16 @@ function Hud:update(state)
     self.controls:setRole(G.role(state,Players.LocalPlayer.UserId))
     self.buttons[4].Visible = not self.controls.role
     self.state = state
-    if state.items.phone.owner==Players.LocalPlayer.UserId and
-        (not old or old.items.phone.owner~=Players.LocalPlayer.UserId) then
-        for i,job in ipairs(Q.jobs) do
-            if job.id=="pear" then self.index=i break end
-        end
+    local uid=Players.LocalPlayer.UserId
+    local held=Q.holding(state,uid)
+    local focus
+    if held and (not old or Q.holding(old,uid)~=held) then
+        focus=({phone="pear",hours="closing",closed="closing"})[held]
+    end
+    if state.cart.rider==uid or state.cart.pusher==uid then focus="trolley" end
+    if state.jamAt and old and not old.jamAt and state.jamBy==uid then focus="jam" end
+    if focus then
+        for i,job in ipairs(Q.jobs) do if job.id==focus then self.index=i break end end
     end
     if state.done[Q.jobs[self.index].id] or Q.ready(state)
         or (self.index==#Q.jobs and old and not old.coop and state.coop) then
@@ -197,17 +261,24 @@ function Hud:update(state)
     self:refresh()
 end
 
-function Hud:tick(now, pos)
+function Hud:tick(now, pos,root)
     local state = self.state
     local held = Q.holding(state,Players.LocalPlayer.UserId)
     local point,hint = Guide.route(state,self.index,pos,held,now)
-    local verb = Guide.verb(state,pos,held)
+    local uid=Players.LocalPlayer.UserId
+    local verb = Guide.verb(state,pos,held,uid)
     local pad = Input:GetLastInputType()==Enum.UserInputType.Gamepad1
+    local buttons=pad and shortcuts.pad or (Input.TouchEnabled and shortcuts.touch or shortcuts.keyboard)
+    local msg=self.thoughts:tick(state,uid,pos,self.index,now,buttons)
+    self.bubble.Adornee=root
+    self.bubble.Enabled=msg~=nil and not Input:GetFocusedTextBox() and not (self.compact and self.sheet.Visible)
+    self.words.Text=msg or ""
     self.toggleHint.Text = pad and "D-pad ↑" or (Input.TouchEnabled and "Hide" or "T   hide")
     for i,k in ipairs(keys) do
         local left = (self.ready[k[1]] or 0)-now
         local name = i==1 and verb or k[2]
         local prefix = pad and k[4].."  " or (Input.TouchEnabled and "" or k[3].."  ")
+        self.buttons[i].Visible = i==1 or state.cart.rider~=uid
         self.buttons[i].Text = left>0 and string.format("%.1fs",left) or prefix..name
         self.buttons[i].BackgroundColor3 = color(left>0 and "AAC2BC" or (i==1 and gold or paper))
     end
@@ -225,6 +296,12 @@ function Hud:tick(now, pos)
                 "Hold Left or Right to line up with the striped gates.") or
                 "Hold Gas to go. Brake before turns. Keep braking to reverse."
         end
+        return nil
+    end
+    if state.cart.rider==uid or state.cart.pusher==uid then
+        self.mission.Text="Runaway trolley   /   "..state.cart.hits.." of "..#Q.displays
+        self.hint.Text=state.cart.pusher==uid and "Walk right down the lane or dash. Use Let go to stop pushing." or
+            (state.cart.pusher and "Hold on! Use Exit to jump out." or "A friend can push from the red handle on the left.")
         return nil
     end
     local title = Q.jobs[self.index].label

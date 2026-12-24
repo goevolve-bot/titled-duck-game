@@ -128,14 +128,22 @@ RunService.Heartbeat:Connect(function(dt)
     for uid, player in pairs(byId) do
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local role = G.role(state,uid)
-        if role and root then
+        if state.cart.rider==uid and root then
+            seated[player]="trolley"
+            root.Anchored=true
+            root.CFrame=CFrame.new(Q.cartPoint(state)+Vector3.new(0,2.6,0))*CFrame.Angles(0,-math.pi/2,0)
+        elseif role and root then
             seated[player] = role
             root.Anchored = true
             root.CFrame = frame*G.seat(role)*CFrame.new(0,1.5,0)
         elseif seated[player] and root then
             local side = seated[player]=="steer" and -1 or 1
+            if seated[player]=="trolley" then
+                root.CFrame=CFrame.new(Q.cartPoint(state)+Vector3.new(0,2.1,3.1))
+            else
+                root.CFrame = frame*CFrame.new(4.7*side,2.1,0)
+            end
             seated[player] = nil
-            root.CFrame = frame*CFrame.new(4.7*side,2.1,0)
             root.AssemblyLinearVelocity = Vector3.zero
             root.Anchored = false
         end
@@ -152,6 +160,7 @@ RunService.Heartbeat:Connect(function(dt)
         channel:FireAllClients("keeper",k.pos,k.target,k.distractedUntil)
         local seller = round.seller
         channel:FireAllClients("seller",seller.pos,seller.target,seller.distractedUntil)
+        if state.cart.pusher then channel:FireAllClients("trolley",state.cart.x) end
         if state.steer and state.pedals then
             channel:FireAllClients("car",state.car,state.angle,round.drive.pedals)
         end

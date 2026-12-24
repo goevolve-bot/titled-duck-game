@@ -147,7 +147,9 @@ function Scene:player(player, root, now, dt)
     local base = root.CFrame*CF(0,-1.5,0)
     if water then base = base*CF(0,0.06*math.sin(now*5),0) end
     local seat = G.role(self.state,uid)
-    if seat and self.car.frame then base,speed = self.car.frame*G.seat(seat),0 end
+    if self.state.cart.rider==uid then
+        base,speed=CF(self.market.fair.x,1.12,Q.cartZ)*rot(0,-math.pi/2,0),0
+    elseif seat and self.car.frame then base,speed = self.car.frame*G.seat(seat),0 end
     duck:draw(base,speed,now,dt,not seat and math.abs(vel.Y)>3,self.state.finished ~= nil)
     if seat then duck:ride(self.car.frame,seat,self.car.angle,self.state.pedal) end
     duck.caption.Text = duck.quack > now and "QUACK!" or ((duck.poo or 0)>now and "Plop!" or
@@ -189,6 +191,7 @@ function Scene:draw(now, dt, pos, waypoint)
                 (CF(item.pos+V(0,0.41+math.sin(now*3)*0.09,0))*rot(0,math.sin(now)*0.44,0.19)))
         end
     end
+    self.market.fair:draw(state,now,dt)
     self.market:drawSeller(now,dt)
     self.market:drawMilk(state,now)
     self.market:drawPumpkin(state,now)

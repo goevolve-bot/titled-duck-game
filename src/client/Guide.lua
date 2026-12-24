@@ -4,6 +4,8 @@ local Guide = {}
 local groups = {cats={"cats",Q.cats}, wind={"wheels",Q.wheels}, mess={"walks",Q.walks}}
 
 function Guide.count(state, id)
+    if id=="trolley" then return "   "..state.cart.hits.."/"..#Q.displays end
+    if id=="jam" then return "   "..#state.tracks.."/"..Q.printGoal end
     if id=="picnic" then
         return "   "..((state.picnic.fruit and 1 or 0)+(state.picnic.veg and 1 or 0)).."/2"
     end
@@ -18,7 +20,7 @@ function Guide.next(state, index, direction)
     for i=1,#Q.jobs do
         local j = (index+i*(direction or 1)-1)%#Q.jobs+1
         local id = Q.jobs[j].id
-        if not state.done[id] and (id~="drive" or state.coop)
+        if not state.done[id] and (not Q.jobs[j].coop or state.coop)
             and (id~="crown" or Q.ready(state)) then return j end
     end
     return #Q.jobs
@@ -30,6 +32,38 @@ function Guide.route(state, index, pos, held, now)
     if job.id=="crown" then
         if not Q.ready(state) then return Q.crown,"Finish the other pranks first." end
         return Q.crown,job.hint
+    end
+    if job.id=="scales" then
+        local _,buying=Q.shopping(state,now or state.started)
+        if buying then return Q.scales,"Jump onto the brass pan now! If you're already on it, hop again." end
+        return Q.scales,"Wait by the scales until the shopper in pink orders her carrots."
+    end
+    if job.id=="closing" then
+        if held=="hours" then return Q.stations.hide.pos,"Hide the green sign in the empty crate to the right." end
+        if held=="closed" then
+            if state.hiddenHours then return Q.stations.closing.pos,"Hang CLOSED on the vacant market post." end
+            return Q.stations.hide.pos,"A friend can hide the green sign. On your own, drop this one first."
+        end
+        if held then return nil,"Drop what you're carrying before stealing a sign." end
+        local item=state.hiddenHours and state.items.closed or state.items.hours
+        if item.owner then
+            if not state.hiddenHours and not state.items.closed.owner then
+                return state.items.closed.pos,"Your friend has the hours. Fetch the red CLOSED sign by the hay."
+            end
+            return Q.stations.closing.pos,"A friend has the sign. Meet by the riverside post."
+        end
+        return item.pos,state.hiddenHours and "Grab the red CLOSED sign by the hay." or job.hint
+    end
+    if job.id=="jam" then
+        if not state.jamAt then return Q.jamJar,job.hint end
+        return Q.jamPool,"Step in the jam and walk on dry land. The river washes your feet!"
+    end
+    if job.id=="trolley" then
+        if not state.coop then return nil,"Bring a friend to ride and push the trolley." end
+        if held then return nil,"Drop your loot before boarding or pushing." end
+        if not state.cart.rider then return Q.cartPoint(state),job.hint end
+        if not state.cart.pusher then return Q.cartPoint(state,-3.7),"Use the red handle on the left of the trolley to push." end
+        return Q.cartPoint(state),"Push right through three fruit stands."
     end
     if job.id=="milk" then
         if state.spill then return nil,"Watch the bottle!" end
@@ -117,13 +151,18 @@ function Guide.route(state, index, pos, held, now)
     return station.pos,"A friend has the goods! Distract the butcher with a quack."
 end
 
-function Guide.verb(state,pos,held)
+local cartVerbs={ride="Ride",push="Push",hopoff="Exit",release="Let go"}
+function Guide.verb(state,pos,held,uid)
+    local cart=Q.cartAction(state,uid,pos)
+    if not held and cart then return cartVerbs[cart] end
     if held=="phone" and Q.canThrow(pos) then return "Throw" end
     local action = G.action(state,pos)
     if not held and action then return action=="keys" and "Steal" or "Board" end
     local id = Q.near(state,pos,held)
     if id=="phone" and not state.items.phone.returnAt then return "Steal" end
     if held then return id and Q.stations[id].verb or "Drop" end
+    if id=="jar" then return "Tip" end
+    if id=="hours" or id=="closed" then return "Take" end
     if id=="pumpkin" then return "Roll" end
     if id=="latch" then return "Peck "..state.pecks.."/3" end
     if id then return "Grab" end

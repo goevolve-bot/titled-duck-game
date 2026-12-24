@@ -6,6 +6,7 @@ local A = require(script.Parent:WaitForChild("Actors"))
 local part, ball, disc, model = S.part,S.ball,S.disc,S.model
 local V, CF, rot = Vector3.new,CFrame.new,CFrame.Angles
 local cream, ink, red = "FFFBEB","303C53","E86B58"
+local Fair = require(script.Parent:WaitForChild("Fair"))
 local Market = {}
 Market.__index = Market
 
@@ -47,12 +48,23 @@ local function bottle(parent)
     return m
 end
 
+local function shopper(root)
+    local m,tag=villager(root,false)
+    m.Name="Ivy the shopper"
+    for _,piece in ipairs(m:GetDescendants()) do
+        if piece.Name=="Apron" or piece.Name=="Ribbon" then piece.Color=S.color("CF83B1") end
+    end
+    disc(m,"Shopping basket",1.36,0.94,V(-1.43,1.77,-0.56),"CA854D")
+    return m,tag
+end
+
 function Market.new(root)
     local pos=Q.sellerRoute[1]
     local self=setmetatable({root=root,goal=pos,pos=pos,distracted=0,facing=rot(0,math.pi,0),
         goods={},cans={},shards={},drops={}},Market)
     self.seller,self.sellerText=villager(root,true)
     self.courier,self.milkText=villager(root,false)
+    self.fair=Fair.new(root,shopper(root))
     self.bottle=bottle(root)
     self.puddle=ball(nil,"Spilled milk",V(4,0.12,3),V(0,0,0),cream)
     self.splash=part(nil,"Splash",V(0.1,0.1,0.1),V(0,0,0),cream)
@@ -88,6 +100,7 @@ function Market.new(root)
 end
 
 function Market:update(state)
+    self.fair:update(state)
     for category,good in pairs(self.goods) do
         if not state.picnic[category] then good:Destroy() self.goods[category]=nil end
     end

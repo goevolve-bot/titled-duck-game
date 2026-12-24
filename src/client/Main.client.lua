@@ -18,6 +18,8 @@ channel.OnClientEvent:Connect(function(kind, a, b, c)
         hud:update(a)
     elseif kind=="car" and scene.state then
         scene.state.car, scene.state.angle, scene.state.pedal = a,b,c
+    elseif kind=="trolley" and scene.state then
+        scene.state.cart.x=a
     elseif kind=="seller" then
         scene.market.goal, scene.market.target, scene.market.distracted = a,b,c
     elseif kind=="keeper" then
@@ -34,7 +36,7 @@ channel:FireServer("sync")
 Players.PlayerRemoving:Connect(function(other) scene:player(other,nil) end)
 local focus, waypoint
 local obscured, refreshAt = {}, 0
-local function follow(camera,pos,dt,now)
+local function follow(camera,pos,root,dt,now)
     local riding = hud.controls.role
     local target = riding and scene.car.pos+V(-7,1,0) or V(pos.X,1.25,pos.Z-2)
     if not focus or (focus-target).Magnitude>25 then focus=target end
@@ -48,7 +50,7 @@ local function follow(camera,pos,dt,now)
         for _,p in ipairs(obscured) do p.LocalTransparencyModifier = 0 end
         obscured = camera:GetPartsObscuringTarget({pos,pos+V(0,1,0)},{scene.root,player.Character})
         for _,p in ipairs(obscured) do p.LocalTransparencyModifier = 0.78 end
-        waypoint = hud:tick(now,pos)
+        waypoint = hud:tick(now,pos,root)
     end
 end
 
@@ -57,13 +59,13 @@ RunService:BindToRenderStep("ButtercupCamera",Enum.RenderPriority.Camera.Value+1
     local now = workspace:GetServerTimeNow()
     hud.controls:tick(now)
     scene.car:draw(scene.state,now,dt)
-    local pos
+    local pos,localRoot
     for _,other in ipairs(Players:GetPlayers()) do
         local character = other.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
         scene:player(other,root,now,dt)
-        if other==player and root then pos = root.Position end
+        if other==player and root then pos,localRoot = root.Position,root end
     end
-    if pos and workspace.CurrentCamera then follow(workspace.CurrentCamera,pos,dt,now) end
+    if pos and workspace.CurrentCamera then follow(workspace.CurrentCamera,pos,localRoot,dt,now) else hud.bubble.Enabled=false end
     scene:draw(now,dt,pos,waypoint)
 end)

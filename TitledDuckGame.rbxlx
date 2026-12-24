@@ -162,6 +162,7 @@ local Q = {
     titles = {"Unlicensed Duck", "Local Nuisance", "Baron of Bother", "Count of Crumbs",
         "Duke of Drizzle", "Knight of the Pond", "Prince of Pranks", "Admiral of the Brook",
         "Countess of Cabbage", "Milk Baron", "Viscount of Vegetables",
+        "Baron of Berries", "Jam Magistrate", "Master of Measures", "Trolley Tycoon",
         "Duchess of Drift", "Monarch of Buttercup"},
     jobs = {
         {id = "rescue", label = "Free the ducks from the barn", hint = "Take the key beside the bakery, or distract the butcher and peck the latch three times."},
@@ -174,7 +175,11 @@ local Q = {
         {id = "milk", label = "Make the milk bottle smash", hint = "Follow the milk courier near the bakery. Quack when she lifts a bottle."},
         {id = "picnic", label = "Steal fruit and veg", hint = "Sneak a fruit and a vegetable past the seller to the picnic basket across the river."},
         {id = "bowling", label = "Bowl over the tins", hint = "Dash into the big pumpkin or give it a push with Use."},
-        {id = "drive", label = "Co-op getaway", hint = "Stand on both porch pads together to break into the cottage."},
+        {id = "scales", label = "Rig the scales", hint = "Jump onto the brass scales while the shopper buys carrots."},
+        {id = "closing", label = "Fake a market closing", hint = "Take the green opening-hours sign from the riverside market post."},
+        {id = "jam", label = "Leave jam tracks", hint = "Tip the bakery jam jar and waddle through the puddle."},
+        {id = "trolley", coop=true, label = "Runaway trolley", hint = "One duck rides in the basket. A second pushes from behind."},
+        {id = "drive", coop=true, label = "Co-op getaway", hint = "Stand on both porch pads together to break into the cottage."},
         {id = "crown", label = "Claim the crown", hint = "Quack on the gold platform after all the pranks."},
     },
     cats = {V(-47,0,15), V(16,0,-14), V(51,0,33)},
@@ -184,7 +189,12 @@ local Q = {
     sellerRoute = {V(-50,0,-18),V(-32,0,-18)},
     pumpkin = V(-51,0,-13), tins = V(-41,0,-13),
     rollTime = 1.15, spillTime = 0.56,
+    scales = V(-35,0,-13), scaleHeight = 1.5,
+    jamJar = V(31,0,-22.2), jamPool = V(31,0,-18.6), printGoal = 10,
+    cartStart = -23, cartZ = -16.5, displays = {-12,4,22},
     stations = {
+        hide = {pos=V(7,0,-11.4), label="Empty crate", verb="Hide", accepts={hours=true}},
+        closing = {pos=V(-7,0,-11.4), label="Market post", verb="Hang", accepts={closed=true}},
         picnic = {pos = V(-23,0,15), label = "Picnic basket", verb = "Stash",
             accepts = {carrot=true,beet=true,cabbage=true,apple=true,berry=true}},
         mail = {pos = V(49,0,19), label = "Postbox", verb = "Post it", accepts = {carrot=true, beet=true}},
@@ -192,6 +202,8 @@ local Q = {
         rescue = {pos = V(0,0,-26), label = "Barn latch", verb = "Unlock", accepts = {key=true}},
     },
     items = {
+        hours = {label="Hours", home=V(-7,2.2,-11.4), reach=3.8},
+        closed = {label="Closed sign", home=V(17.8,1.15,-22.1), reach=3.8},
         phone = {label = "Pear One", home = V(-20,2.35,-28), reach = 3.8},
         apple = {label = "Apple", home = V(-51,1.9,-23)},
         cabbage = {label = "Cabbage", home = V(-46.5,1.9,-23)},
@@ -201,7 +213,7 @@ local Q = {
         key = {label = "Brass key", home = V(25,2.1,-23)},
     },
     crown = V(-14,0,-12),
-    patrol = {V(-43,0,-17), V(43,0,-17)},
+    patrol = {V(-43,0,-19.85), V(43,0,-19.85)},
 }
 
 function Q.inCanal(pos)
@@ -245,6 +257,28 @@ function Q.byPumpkin(state,pos)
     return not state.rollAt and Q.distance(pos,Q.pumpkin)&lt;4.2
 end
 
+-- Four seconds to arrive, seven to buy carrots, then a walk back to the bridge.
+function Q.shopping(state,now)
+    local t = (now-state.started)%16
+    local start, counter = V(-29,0,-8), V(-32,0,-13)
+    if t&lt;4 then return start:Lerp(counter,t/4),false end
+    if t&lt;11 then return counter,true end
+    return counter:Lerp(start,(t-11)/5),false
+end
+
+function Q.cartPoint(state,offset)
+    return V(state.cart.x+(offset or 0),0,Q.cartZ)
+end
+
+function Q.cartAction(state,uid,pos)
+    local c=state.cart
+    if uid and c.rider==uid then return "hopoff" end
+    if uid and c.pusher==uid then return "release" end
+    if not state.coop or state.done.trolley or state.finished then return end
+    if not c.rider and Q.distance(pos,Q.cartPoint(state))&lt;3.3 then return "ride" end
+    if c.rider and not c.pusher and Q.distance(pos,Q.cartPoint(state,-3.7))&lt;=3 then return "push" end
+end
+
 function Q.onWalk(pos, center)
     return math.abs(pos.X-center.X) &lt;= 5 and math.abs(pos.Z-center.Z) &lt;= 3.5
 end
@@ -256,12 +290,14 @@ function Q.near(state, pos, carrying)
         for id, station in pairs(Q.stations) do
             local d = Q.distance(station.pos, pos)
             local needed = id~="picnic" or not state.picnic[Q.produce[carrying]]
+            if id=="closing" and not state.hiddenHours then needed=false end
             if station.accepts[carrying] and needed and not state.done[id] and d &lt;= (limit or Q.reach) then
                 best, limit = id, d
             end
         end
         return best
     end
+    if not state.jamAt and Q.distance(pos,Q.jamJar)&lt;=3.8 then return "jar" end
     if Q.byPumpkin(state,pos) then return "pumpkin" end
     if not state.done.rescue and Q.distance(pos,Q.stations.rescue.pos) &lt;= Q.reach then
         return "latch"
@@ -284,7 +320,11 @@ function Q.holding(state, uid)
 end
 
 function Q.total(state)
-    return (state.coop or state.done.drive) and #Q.jobs or #Q.jobs-1
+    local total=0
+    for _,job in ipairs(Q.jobs) do
+        if not job.coop or state.coop or state.done[job.id] then total=total+1 end
+    end
+    return total
 end
 
 function Q.ready(state)
@@ -353,21 +393,15 @@ local function approach(a,b,amount)
     return a+math.clamp(b-a,-amount,amount)
 end
 
-function Drive:step(positions,now,dt,connected)
+function Drive:step(positions,now,dt)
     local state = self.state
     if state.finished or state.done.drive then return end
-    local count, a, b = 0,nil,nil
+    local a,b
     for uid,pos in pairs(positions) do
-        count = count+1
         if G.close(pos,G.pads[1],2.25) then a=uid end
         if G.close(pos,G.pads[2],2.25) then b=uid end
     end
-    count = connected or count
     local changed = false
-    if state.coop~=(count&gt;=2) then
-        state.coop = count&gt;=2
-        changed = true
-    end
     if not state.open and (a~=state.padA or b~=state.padB) then
         state.padA, state.padB = a,b
         if a and b and a~=b then state.open = true end
@@ -546,14 +580,22 @@ RunService.Heartbeat:Connect(function(dt)
     for uid, player in pairs(byId) do
         local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
         local role = G.role(state,uid)
-        if role and root then
+        if state.cart.rider==uid and root then
+            seated[player]="trolley"
+            root.Anchored=true
+            root.CFrame=CFrame.new(Q.cartPoint(state)+Vector3.new(0,2.6,0))*CFrame.Angles(0,-math.pi/2,0)
+        elseif role and root then
             seated[player] = role
             root.Anchored = true
             root.CFrame = frame*G.seat(role)*CFrame.new(0,1.5,0)
         elseif seated[player] and root then
             local side = seated[player]=="steer" and -1 or 1
+            if seated[player]=="trolley" then
+                root.CFrame=CFrame.new(Q.cartPoint(state)+Vector3.new(0,2.1,3.1))
+            else
+                root.CFrame = frame*CFrame.new(4.7*side,2.1,0)
+            end
             seated[player] = nil
-            root.CFrame = frame*CFrame.new(4.7*side,2.1,0)
             root.AssemblyLinearVelocity = Vector3.zero
             root.Anchored = false
         end
@@ -570,6 +612,7 @@ RunService.Heartbeat:Connect(function(dt)
         channel:FireAllClients("keeper",k.pos,k.target,k.distractedUntil)
         local seller = round.seller
         channel:FireAllClients("seller",seller.pos,seller.target,seller.distractedUntil)
+        if state.cart.pusher then channel:FireAllClients("trolley",state.cart.x) end
         if state.steer and state.pedals then
             channel:FireAllClients("car",state.car,state.angle,round.drive.pedals)
         end
@@ -579,6 +622,135 @@ end)
         </Properties>
       </Item>
       <Item class="ModuleScript" referent="RBX0000000000000000000000000000000B">
+        <Properties>
+          <string name="Name">Pranks</string>
+          <ProtectedString name="Source">-- Position-dependent pranks are resolved from server samples, including the
+-- passenger and pusher. No client can submit a hit, a weight or a footprint.
+local Q = require(game:GetService("ReplicatedStorage").DuckShared.Village)
+local G = require(game:GetService("ReplicatedStorage").DuckShared.Getaway)
+local Pranks = {}
+Pranks.__index = Pranks
+
+function Pranks.new(state)
+    state.cart={x=Q.cartStart,hits=0}
+    state.tracks={}
+    return setmetatable({state=state,sticky={},airborne={}},Pranks)
+end
+
+function Pranks:leave(uid)
+    self.sticky[uid],self.airborne[uid]=nil,nil
+    local cart=self.state.cart
+    if uid==cart.rider then
+        cart.rider,cart.pusher=nil,nil
+        return true
+    elseif uid==cart.pusher then
+        cart.pusher=nil
+        return true
+    end
+end
+
+function Pranks:useCart(uid,pos)
+    local action=Q.cartAction(self.state,uid,pos)
+    local cart=self.state.cart
+    if action=="ride" then
+        cart.rider=uid
+        self.sticky[uid]=nil
+        return action,"Ask a friend to grab the red handle on your left."
+    elseif action=="push" then
+        cart.pusher=uid
+        self.sticky[uid]=nil
+        return action,"Walk right through all three fruit stands. Dash for speed!"
+    elseif action then
+        self:leave(uid)
+        return action
+    end
+end
+
+function Pranks:moveCart(round,positions,now,dt)
+    local c=self.state.cart
+    if not c.rider then return end
+    if not positions[c.rider] or not self.state.coop then
+        self:leave(c.rider)
+        round.dirty=true
+        return
+    end
+    if not c.pusher then return end
+    local p=positions[c.pusher]
+    local gap=p and c.x-p.X
+    if not p or math.abs(p.Z-Q.cartZ)&gt;3.6 or gap&gt;8 or gap&lt; -3 then
+        self:leave(c.pusher)
+        round.dirty=true
+        return
+    end
+    -- A short run-up to the handle is allowed. Backing away never drags
+    -- the trolley backwards, and a teleport cannot clear the whole course.
+    local advance=math.clamp(3.5-gap,0,dt*(Q.dash+2))
+    c.x=math.min(c.x+advance,Q.displays[#Q.displays])
+    if c.x&gt;=Q.displays[c.hits+1] then
+        c.hits=c.hits+1
+        c.hitAt=now
+        round.dirty=true
+        if c.hits==#Q.displays then
+            c.rider,c.pusher=nil,nil
+            round:finish("trolley",now)
+        end
+    end
+end
+
+function Pranks:footsteps(round,uid,pos,now)
+    local state=self.state
+    if not state.jamAt or now-state.jamAt&lt;0.5 or state.done.jam then return end
+    local sticky=self.sticky[uid]
+    if Q.inCanal(pos) or (sticky and now&gt;sticky.untilAt) then
+        self.sticky[uid]=nil
+        sticky=nil
+    end
+    if pos.Y&gt;2.25 or pos.Y&lt;0.8 then return end
+    if Q.distance(pos,Q.jamPool)&lt;=2.6 then
+        self.sticky[uid]={last=pos,untilAt=now+18}
+    elseif sticky then
+        local d=Q.distance(pos,sticky.last)
+        if d&lt;2.1 then return end
+        if d&gt;9 then self.sticky[uid]=nil return end
+        local heading=math.atan2(-(pos.X-sticky.last.X),-(pos.Z-sticky.last.Z))
+        sticky.last=pos
+        local tracks=state.tracks
+        tracks[#tracks+1]={pos=pos,angle=heading,at=now}
+        round.dirty=true
+        if #tracks&gt;=Q.printGoal then round:finish("jam",now) end
+    end
+end
+
+function Pranks:step(round,positions,now,dt)
+    self:moveCart(round,positions,now,dt)
+    local state=self.state
+    local _,buying=Q.shopping(state,now)
+    local trayY=1.5+Q.scaleHeight
+    for uid,p in pairs(positions) do
+        if uid~=state.cart.rider and uid~=state.cart.pusher and not G.role(state,uid) then
+            self:footsteps(round,uid,p,now)
+            if not state.done.scales then
+                -- A stationary duck on the pan has to hop again for a new sale.
+                if p.Y&gt;trayY+0.12 and Q.distance(p,Q.scales)&lt;4.5 then
+                    self.airborne[uid]=now
+                elseif self.airborne[uid] and p.Y&lt;=trayY+0.12 then
+                    if buying and now-self.airborne[uid]&lt;0.65 and math.abs(p.Y-trayY)&lt;0.28
+                        and Q.distance(p,Q.scales)&lt;2.15 then
+                        state.weighedAt=now
+                        round:finish("scales",now)
+                    end
+                    self.airborne[uid]=nil
+                end
+            end
+        end
+    end
+end
+
+return Pranks
+</ProtectedString>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000C">
         <Properties>
           <string name="Name">Rig</string>
           <ProtectedString name="Source">-- A small invisible R6 chassis keeps Roblox's native keyboard, touch and pad movement.
@@ -633,12 +805,13 @@ end
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000C">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000D">
         <Properties>
           <string name="Name">Round</string>
           <ProtectedString name="Source">-- Domain logic has no event connections or wall clock. Times are monotonic seconds.
 local Q = require(game:GetService("ReplicatedStorage").DuckShared.Village)
 local Seller = require(script.Parent.Seller)
+local Pranks = require(script.Parent.Pranks)
 local Drive = require(script.Parent.Drive)
 local Round = {}
 Round.__index = Round
@@ -658,6 +831,7 @@ function Round.new(now)
         timers = {}, dirty = true,
     }, Round)
     round.drive = Drive.new(round.state)
+    round.pranks = Pranks.new(round.state)
     return round
 end
 
@@ -688,6 +862,7 @@ function Round:mark(group, locations, id, pos, radius, now)
 end
 
 function Round:leave(uid)
+    if self.pranks:leave(uid) then self.dirty=true end
     if self.drive:leave(uid) then self.dirty = true end
     local held = Q.holding(self.state, uid)
     if held then
@@ -704,6 +879,7 @@ function Round:act(uid, pos, action, now)
     self.timers[uid] = t
     if not t[action] or now &lt; t[action] then return end
     local state, keeper = self.state, self.keeper
+    if state.cart.rider==uid and action~="use" then return end
     if action == "quack" then
         t.quack = now + 0.85
         local courier,carrying = Q.milkRun(state,now)
@@ -754,6 +930,11 @@ function Round:act(uid, pos, action, now)
     t.use = now + 0.2
     local held = Q.holding(state, uid)
     if not held then
+        local trolley,msg = self.pranks:useCart(uid,pos)
+        if trolley then
+            self.dirty=true
+            return trolley,msg
+        end
         local event = self.drive:use(uid,pos)
         if event then
             self.dirty = true
@@ -770,6 +951,10 @@ function Round:act(uid, pos, action, now)
             state.toss = {uid=uid, start=V(pos.X,pos.Y+0.5,pos.Z), target=Q.riverTarget(pos), at=now}
             self.dirty = true
             return "throw"
+        end
+        if near=="hide" then
+            item.used,state.hiddenHours,self.dirty=true,true,true
+            return "deliver","Hours hidden! Get the red CLOSED sign beside the hay."
         end
         if near=="picnic" then
             state.picnic[Q.produce[held]] = held
@@ -788,6 +973,9 @@ function Round:act(uid, pos, action, now)
         end
         self.dirty = true
         return near and "deliver" or "drop"
+    elseif near=="jar" then
+        state.jamAt,state.jamBy,self.dirty=now,uid,true
+        return "tip","Step in the jam and leave ten sticky footprints on dry land."
     elseif near=="pumpkin" then
         state.rollAt,self.dirty = now,true
         return "roll"
@@ -807,6 +995,8 @@ function Round:act(uid, pos, action, now)
         local item = state.items[near]
         item.owner, item.returnAt = uid, nil
         self.dirty = true
+        if near=="hours" then return "grab","Hide the hours in the empty crate to your right." end
+        if near=="closed" then return "grab","Hang this on the market post once the hours are hidden." end
         if near=="phone" then
             return "grab", "Pear One acquired! Get to the river and press Throw."
         end
@@ -829,7 +1019,17 @@ function Round:step(positions, now, dt, connected)
     if state.rollAt and not state.done.bowling and now&gt;=state.rollAt+Q.rollTime then
         self:finish("bowling",now)
     end
-    local changed, result = self.drive:step(positions,now,dt,connected)
+    if not state.finished then
+        if not connected then
+            connected=0
+            for _ in pairs(positions) do connected=connected+1 end
+        end
+        if state.coop~=(connected&gt;=2) then
+            state.coop,self.dirty=connected&gt;=2,true
+        end
+    end
+    self.pranks:step(self,positions,now,dt)
+    local changed, result = self.drive:step(positions,now,dt)
     if changed then self.dirty = true end
     if result=="won" then self:finish("drive",now) end
     if result=="miss" then state.missed = now end
@@ -858,7 +1058,7 @@ function Round:step(positions, now, dt, connected)
             if Q.byPumpkin(state,pos) then state.rollAt,self.dirty=now,true end
         end
         local held = Q.holding(state,uid)
-        if pos.Z &lt; -8 and now &gt;= k.distractedUntil and held and not Q.produce[held] then
+        if pos.Z &lt; -8 and now &gt;= k.distractedUntil and (held=="phone" or held=="key") then
             local d = Q.distance(pos, k.pos)
             if d &lt; nearest then target, nearest = uid, d end
         end
@@ -895,7 +1095,7 @@ return Round
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000D">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000E">
         <Properties>
           <string name="Name">Seller</string>
           <ProtectedString name="Source">-- The greengrocer chases stolen produce up to the river. A second duck can lure
@@ -950,7 +1150,7 @@ return Seller
 </ProtectedString>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000E">
+      <Item class="ModuleScript" referent="RBX0000000000000000000000000000000F">
         <Properties>
           <string name="Name">World</string>
           <ProtectedString name="Source">-- Buttercup Brook. Build the static, collidable town once on the server.
@@ -1278,6 +1478,23 @@ end
 
 local function market(parent)
     local m = model(parent,"Buttercup Market")
+    -- The scale must support the invisible duck rig. Its top is exactly scaleHeight.
+    disc(m,"Scales base",3.85,1.1,Q.scales+V(0,0.55,0),pine,true)
+    disc(m,"Brass pan",4.3,Q.scaleHeight-1.1,Q.scales+V(0,(1.1+Q.scaleHeight)/2,0),gold,true)
+    part(m,"Dial stand",V(0.22,3.4,0.21),Q.scales+V(0,1.7,-2.2),pine)
+    local post = Q.stations.closing.pos
+    part(m,"Market post",V(0.4,3.75,0.42),post+V(0,1.88,-0.5),timber)
+    part(m,"Hanger",V(4.4,0.25,0.38),post+V(0,3.65,0),timber)
+    local bin = Q.stations.hide.pos
+    part(m,"Crate base",V(4.3,0.28,2.55),bin+V(0,0.16,0),timber)
+    for _,sign in ipairs({-1,1}) do
+        part(m,"Crate end",V(0.22,1.48,2.55),bin+V(sign*2,0.75,0),"BC754A")
+        for row=1,3 do
+            part(m,"Crate board",V(4,0.36,0.18),bin+V(0,row*0.44,sign*1.18),"DC9858")
+        end
+    end
+    part(m,"Spare sign rack",V(3.8,0.75,1.4),V(17.8,0.37,-22.1),timber)
+
     stall(m,-37,"ROOTS &amp; CO.","7ABB92",{"FFA542","94C95A","9F4563"})
     stall(m,-51,"ORCHARD","DC8470",{"B74658","98C565","FAD277"})
     stall(m,37,"BUN BAKERY","D98697",{"EDB079","F9CF91"})
@@ -1384,19 +1601,19 @@ return World
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="RBX0000000000000000000000000000000F">
+  <Item class="StarterPlayer" referent="RBX00000000000000000000000000000010">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="RBX00000000000000000000000000000010">
+    <Item class="StarterPlayerScripts" referent="RBX00000000000000000000000000000011">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="Folder" referent="RBX00000000000000000000000000000011">
+      <Item class="Folder" referent="RBX00000000000000000000000000000012">
         <Properties>
           <string name="Name">DuckClient</string>
         </Properties>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000012">
+        <Item class="ModuleScript" referent="RBX00000000000000000000000000000013">
           <Properties>
             <string name="Name">Actors</string>
             <ProtectedString name="Source">-- All rigs use local, noncolliding geometry. Local forward is -Z.
@@ -1559,6 +1776,12 @@ end
 
 function Actors.loot(parent, id)
     local m = model(parent,id)
+    if id=="hours" or id=="closed" then
+        local open = id=="hours"
+        S.sign(m,open and "OPEN   8 - 6" or "CLOSED",V(3.75,1.37,0.21),CF(),open and "28795E" or "C64C43",paper)
+        m.WorldPivot=CF()
+        return m
+    end
     if id=="phone" then
         part(m,"Lilac case",V(1.07,1.82,0.2),V(0,0,0),"A69FDB")
         part(m,"Bezel",V(1.01,1.76,0.06),V(0,0,0.11),ink)
@@ -1604,7 +1827,7 @@ return Actors
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000013">
+        <Item class="ModuleScript" referent="RBX00000000000000000000000000000014">
           <Properties>
             <string name="Name">Car</string>
             <ProtectedString name="Source">local Shared = game:GetService("ReplicatedStorage").DuckShared
@@ -1703,7 +1926,7 @@ return Car
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000014">
+        <Item class="ModuleScript" referent="RBX00000000000000000000000000000015">
           <Properties>
             <string name="Name">Controls</string>
             <ProtectedString name="Source">-- Hold inputs are refreshed over the network and time out server-side after packet loss.
@@ -1792,7 +2015,172 @@ return Controls
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000015">
+        <Item class="ModuleScript" referent="RBX00000000000000000000000000000016">
+          <Properties>
+            <string name="Name">Fair</string>
+            <ProtectedString name="Source">-- Shared timelines let a late joiner see the same toppled stands, signs and jam.
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DuckShared")
+local Q,S = require(Shared:WaitForChild("Village")),require(Shared:WaitForChild("Shapes"))
+local A = require(script.Parent:WaitForChild("Actors"))
+local V,CF,rot = Vector3.new,CFrame.new,CFrame.Angles
+local part,ball,disc,model = S.part,S.ball,S.disc,S.model
+local ink,cream,gold,green,jam = "284452","FFFAE5","F6C354","4F9784","B32858"
+local Fair = {}
+Fair.__index=Fair
+
+local function trolley(parent)
+    local m=model(parent,"Market trolley")
+    local wire="8EB9B8"
+    part(m,"Platform",V(4.2,0.24,2.65),V(0,1,0),green)
+    for _,s in ipairs({-1,1}) do
+        for _,x in ipairs({-1.46,1.46}) do
+            local f=CF(x,0.53,s*1.15)*rot(0,math.pi/2,0)
+            part(m,"Wheel",V(0.41,1.04,1.04),f,ink,Enum.PartType.Cylinder)
+            part(m,"Cap",V(0.44,0.46,0.46),f,cream,Enum.PartType.Cylinder)
+        end
+        for i=-3,3 do
+            part(m,"Basket",V(0.10,1.39,0.10),V(i*0.67,1.74,s*1.28),wire)
+        end
+        for i=1,3 do
+            local y=1.08+i*0.45
+            part(m,"Rim",V(4.2,0.12,0.12),V(0,y,s*1.28),wire)
+            part(m,"Rim",V(0.12,0.12,2.6),V(s*2,y,0),wire)
+        end
+        part(m,"Grip",V(0.16,1.5,0.16),CF(-2.21,2,s*1.22)*rot(0,0,0.36),green)
+    end
+    local bar=part(m,"Handle",V(0.32,0.32,2.94),V(-2.52,2.69,0),"EA5C45")
+    m.WorldPivot=CF()
+    return m,A.tag(bar,"",1.75,cream,25)
+end
+
+local function display(parent,x,i)
+    local col=({"F6AA40","DE6559","9EC965"})[i]
+    local p=V(x,0,Q.cartZ)
+    local stand=model(parent,"Fruit stand")
+    for _,s in ipairs({-1,1}) do
+        part(stand,"Leg",V(0.32,1.86,0.32),V(0,0.94,s*1.26),"995B45")
+    end
+    part(stand,"Box",V(1.92,0.55,3.5),V(0,1.84,0),"E9AE77")
+    part(stand,"Stripe",V(1.96,0.18,3.55),V(0,1.88,0),cream)
+    stand.WorldPivot=CF()
+    local stock={}
+    for j=1,6 do
+        local home=V(j%2==0 and -0.45 or 0.45,2.46,math.floor((j-1)/2)-1)
+        stock[j]={part=ball(parent,"Fruit",V(0.92,0.92,0.92),p+home,col),home=home}
+    end
+    return {p=p,stock=stock,model=stand}
+end
+
+local function tray(self,parent)
+    local dial=Q.scales+V(0,3.82,-2.2)
+    self.dial=dial
+    local face=CF(dial)*rot(math.pi/2,0,0)
+    disc(parent,"Rim",3.1,0.38,face,green)
+    disc(parent,"Dial",2.72,0.45,face,cream)
+    for j=-4,4 do
+        part(parent,"Graduation",V(0.09,0.3,0.08),CF(dial)*rot(0,0,j*0.47)*CF(0,1.12,0.25),ink)
+    end
+    self.needle=part(parent,"Needle",V(0.14,1.2,0.1),dial,"D24441")
+    ball(parent,"Hub",V(0.39,0.39,0.31),dial+V(0,0,0.35),ink)
+    for j=1,3 do
+        local p=Q.scales+V(j*0.43-0.85,1.73,-1.06)
+        ball(parent,"Carrot",V(0.42,0.46,1.12),p,"F58B3B")
+        ball(parent,"Greens",V(0.48,0.37,0.45),p+V(0,0,-0.53),green)
+    end
+end
+
+function Fair.new(parent,shopper,caption)
+    local self=setmetatable({parent=parent,shopper=shopper,caption=caption,stands={},prints={},x=Q.cartStart},Fair)
+    tray(self,parent)
+    self.cart,self.cartLabel=trolley(parent)
+    for i,x in ipairs(Q.displays) do self.stands[i]=display(parent,x,i) end
+    self.bin=A.loot(nil,"hours")
+    self.closed=A.loot(nil,"closed")
+    local crate=part(parent,"Crate marker",V(0.1,0.1,0.1),Q.stations.hide.pos,cream)
+    crate.Transparency=1
+    self.crateText=A.tag(crate,"",2.65,cream,20)
+    self.jar=model(parent,"Raspberry jam")
+    disc(self.jar,"Preserves",1.26,1.45,V(0,0,0),jam)
+    disc(self.jar,"Label",1.29,0.66,V(0,0,0),cream)
+    disc(self.jar,"Lid",1.36,0.25,V(0,0.83,0),gold)
+    local berry=ball(self.jar,"Berry",V(0.46,0.46,0.19),V(0,0,0.62),jam)
+    self.jarText=A.tag(berry,"Jam",1.8,cream,19)
+    self.jar.WorldPivot=CF()
+    self.pool=ball(nil,"Jam puddle",V(5,0.19,4.5),Q.jamPool+V(0,0.11,0),jam)
+    for i=1,Q.printGoal do
+        local printModel=model(nil,"Webbed footprint")
+        ball(printModel,"Heel",V(0.83,0.07,0.86),V(0,0,0),jam)
+        for k=-1,1 do
+            ball(printModel,"Toe",V(0.3,0.07,0.48),CF(0.33*k,0,-0.31)*rot(0,-k*0.44,0),jam)
+        end
+        printModel.WorldPivot=CF()
+        self.prints[i]=printModel
+    end
+    return self
+end
+
+function Fair:update(state)
+    self.closed.Parent=state.done.closing and self.parent or nil
+    self.bin.Parent=state.hiddenHours and self.parent or nil
+    if state.hiddenHours then self.bin:PivotTo(CF(Q.stations.hide.pos+V(0,1.4,0))*rot(-1.3,0,0)) end
+    if state.done.closing then self.closed:PivotTo(CF(Q.items.hours.home)) end
+    self.crateText.Text=state.items.hours.owner and "Hide hours" or ""
+    self.jarText.Text=state.jamAt and "" or "Jam"
+    if self.started~=state.started then
+        self.started=state.started
+        self.x=state.cart.x
+        for _,stand in ipairs(self.stands) do stand.settled=nil end
+    end
+    for i,m in ipairs(self.prints) do
+        local mark=state.tracks[i]
+        if mark then
+            local p=mark.pos
+            m.Parent=self.parent
+            m:PivotTo(CF(p.X,0.17,p.Z)*rot(0,mark.angle,0)*CF(i%2==0 and 0.34 or -0.34,0,0))
+        else m.Parent=nil end
+    end
+end
+
+function Fair:draw(state,now,dt)
+    local shopper,buying=Q.shopping(state,now)
+    local hit=state.weighedAt and now-state.weighedAt or nil
+    local surprised=hit and hit&lt;2.2
+    local angle=hit and (2+math.sin(hit*18)*math.max(0,1-hit)) or (buying and 0.32 or -1.87)
+    self.needle.CFrame=CF(self.dial)*rot(0,0,-angle)*CF(0,0.52,0.37)
+    local hop=surprised and math.max(0,math.sin(math.min(hit*5,math.pi))) or 0
+    local turn=state.done.closing and not buying and math.pi or -math.pi/2
+    self.shopper:PivotTo(CF(shopper+V(0,hop,0))*rot(0,-turn,0))
+    self.caption.Text=surprised and "99 kg?!" or (buying and not hit and "Jump on!" or
+        (state.done.closing and not buying and "Closed already?" or "Buying carrots"))
+    local t=state.jamAt and math.clamp((now-state.jamAt)*2,0,1) or 0
+    local from=Q.jamJar+V(0,2.14,-0.72)
+    local to=Q.jamPool+V(-1.9,0.8,0)
+    self.jar:PivotTo(CF(from:Lerp(to,t)+V(0,4*t*(1-t),0))*rot(0,0,1.57*t))
+    self.pool.Parent=t==1 and self.parent or nil
+    local c=state.cart
+    self.x=self.x+(c.x-self.x)*(1-math.exp(-20*dt))
+    self.cart:PivotTo(CF(self.x,0,Q.cartZ))
+    self.cartLabel.Text=state.done.trolley and "" or (not state.coop and "Two ducks" or
+        (c.pusher and "Keep going!" or (c.rider and "Push here" or "Hop in!")))
+    for i,stand in ipairs(self.stands) do
+        local smashed=i&lt;=c.hits
+        if smashed~=stand.settled then
+            local f=smashed and (i==c.hits and math.clamp((now-c.hitAt)/0.94,0,1) or 1) or 0
+            stand.model:PivotTo(CF(stand.p+V(1.5*f,0.86*f,0))*rot(0,0,-f*math.pi/2))
+            for j,fruit in ipairs(stand.stock) do
+                local dest=V(1.5+j*0.65,0.56,(j%2==0 and 1 or -1)*(1+j*0.54))
+                fruit.part.CFrame=CF(stand.p+fruit.home:Lerp(dest,f)+V(0,(7+j)*f*(1-f),0))
+            end
+            if not smashed or f&gt;=1 then stand.settled=smashed end
+        end
+    end
+end
+
+return Fair
+</ProtectedString>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="RBX00000000000000000000000000000017">
           <Properties>
             <string name="Name">Guide</string>
             <ProtectedString name="Source">local Q = require(game:GetService("ReplicatedStorage").DuckShared.Village)
@@ -1801,6 +2189,8 @@ local Guide = {}
 local groups = {cats={"cats",Q.cats}, wind={"wheels",Q.wheels}, mess={"walks",Q.walks}}
 
 function Guide.count(state, id)
+    if id=="trolley" then return "   "..state.cart.hits.."/"..#Q.displays end
+    if id=="jam" then return "   "..#state.tracks.."/"..Q.printGoal end
     if id=="picnic" then
         return "   "..((state.picnic.fruit and 1 or 0)+(state.picnic.veg and 1 or 0)).."/2"
     end
@@ -1815,7 +2205,7 @@ function Guide.next(state, index, direction)
     for i=1,#Q.jobs do
         local j = (index+i*(direction or 1)-1)%#Q.jobs+1
         local id = Q.jobs[j].id
-        if not state.done[id] and (id~="drive" or state.coop)
+        if not state.done[id] and (not Q.jobs[j].coop or state.coop)
             and (id~="crown" or Q.ready(state)) then return j end
     end
     return #Q.jobs
@@ -1827,6 +2217,38 @@ function Guide.route(state, index, pos, held, now)
     if job.id=="crown" then
         if not Q.ready(state) then return Q.crown,"Finish the other pranks first." end
         return Q.crown,job.hint
+    end
+    if job.id=="scales" then
+        local _,buying=Q.shopping(state,now or state.started)
+        if buying then return Q.scales,"Jump onto the brass pan now! If you're already on it, hop again." end
+        return Q.scales,"Wait by the scales until the shopper in pink orders her carrots."
+    end
+    if job.id=="closing" then
+        if held=="hours" then return Q.stations.hide.pos,"Hide the green sign in the empty crate to the right." end
+        if held=="closed" then
+            if state.hiddenHours then return Q.stations.closing.pos,"Hang CLOSED on the vacant market post." end
+            return Q.stations.hide.pos,"A friend can hide the green sign. On your own, drop this one first."
+        end
+        if held then return nil,"Drop what you're carrying before stealing a sign." end
+        local item=state.hiddenHours and state.items.closed or state.items.hours
+        if item.owner then
+            if not state.hiddenHours and not state.items.closed.owner then
+                return state.items.closed.pos,"Your friend has the hours. Fetch the red CLOSED sign by the hay."
+            end
+            return Q.stations.closing.pos,"A friend has the sign. Meet by the riverside post."
+        end
+        return item.pos,state.hiddenHours and "Grab the red CLOSED sign by the hay." or job.hint
+    end
+    if job.id=="jam" then
+        if not state.jamAt then return Q.jamJar,job.hint end
+        return Q.jamPool,"Step in the jam and walk on dry land. The river washes your feet!"
+    end
+    if job.id=="trolley" then
+        if not state.coop then return nil,"Bring a friend to ride and push the trolley." end
+        if held then return nil,"Drop your loot before boarding or pushing." end
+        if not state.cart.rider then return Q.cartPoint(state),job.hint end
+        if not state.cart.pusher then return Q.cartPoint(state,-3.7),"Use the red handle on the left of the trolley to push." end
+        return Q.cartPoint(state),"Push right through three fruit stands."
     end
     if job.id=="milk" then
         if state.spill then return nil,"Watch the bottle!" end
@@ -1914,13 +2336,18 @@ function Guide.route(state, index, pos, held, now)
     return station.pos,"A friend has the goods! Distract the butcher with a quack."
 end
 
-function Guide.verb(state,pos,held)
+local cartVerbs={ride="Ride",push="Push",hopoff="Exit",release="Let go"}
+function Guide.verb(state,pos,held,uid)
+    local cart=Q.cartAction(state,uid,pos)
+    if not held and cart then return cartVerbs[cart] end
     if held=="phone" and Q.canThrow(pos) then return "Throw" end
     local action = G.action(state,pos)
     if not held and action then return action=="keys" and "Steal" or "Board" end
     local id = Q.near(state,pos,held)
     if id=="phone" and not state.items.phone.returnAt then return "Steal" end
     if held then return id and Q.stations[id].verb or "Drop" end
+    if id=="jar" then return "Tip" end
+    if id=="hours" or id=="closed" then return "Take" end
     if id=="pumpkin" then return "Roll" end
     if id=="latch" then return "Peck "..state.pecks.."/3" end
     if id then return "Grab" end
@@ -1931,7 +2358,7 @@ return Guide
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000016">
+        <Item class="ModuleScript" referent="RBX00000000000000000000000000000018">
           <Properties>
             <string name="Name">Hud</string>
             <ProtectedString name="Source">local Players = game:GetService("Players")
@@ -1941,6 +2368,7 @@ local Q, color = require(Shared.Village), require(Shared.Shapes).color
 local G = require(Shared:WaitForChild("Getaway"))
 local Controls = require(script.Parent:WaitForChild("Controls"))
 local Guide = require(script.Parent:WaitForChild("Guide"))
+local Thoughts = require(script.Parent:WaitForChild("Thoughts"))
 local Hud = {}
 Hud.__index = Hud
 local paper, ink, green, gold, faint = "FFF6DE","263F48","367A6B","FFCC67","E9E7D2"
@@ -1983,13 +2411,61 @@ local keys = {
     {"poo","Poo","P","Y",Enum.KeyCode.P,Enum.KeyCode.ButtonY},
 }
 
-function Hud.new(send)
-    local self = setmetatable({index=1,expires=0,rows={},buttons={},ready={},send=send},Hud)
+local function thoughtCloud(playerGui)
+    local bubble=Instance.new("BillboardGui")
+    bubble.Name="DuckThought"
+    bubble.ResetOnSpawn=false
+    bubble.Size=px(252,108)
+    bubble.AlwaysOnTop=true
+    bubble.StudsOffsetWorldSpace=Vector3.new(0,5.65,0)
+    bubble.Enabled=false
+    bubble.Parent=playerGui
+    local function puff(x,y,d)
+        box(bubble,"Frame",px(x,y),px(d,d),paper,d)
+    end
+    puff(4,15,60)
+    puff(45,5,67)
+    puff(106,0,69)
+    puff(162,7,64)
+    puff(190,17,58)
+    box(bubble,"Frame",px(12,16),px(228,64),paper,28)
+    puff(81,82,14)
+    puff(102,97,8)
+    local words=text(bubble,"",px(15,12),px(222,64),14,ink)
+    words.TextWrapped=true
+    return bubble,words
+end
+
+local shortcuts={
+    keyboard={use="E",quack="Q",jump="Space",dash="F"},
+    pad={use="X",quack="B",jump="A",dash="RB"},
+    touch={use="Tap Use",quack="Tap Quack",jump="Jump",dash="Dash"},
+}
+
+local pageRows=8
+function Hud:page(number)
+    local total=math.ceil(#Q.jobs/pageRows)
+    self.pageNumber=(number-1)%total+1
+    self.pageButton.Text="Page "..self.pageNumber.."/"..total.."   ›"
+    for i,row in ipairs(self.rows) do
+        row.Visible=math.ceil(i/pageRows)==self.pageNumber
+    end
+end
+
+function Hud.new(transmit)
+    local self = setmetatable({index=1,expires=0,rows={},buttons={},ready={}},Hud)
+    self.thoughts=Thoughts.new()
+    local function send(verb)
+        if self.state and self.state.cart.rider==Players.LocalPlayer.UserId and verb~="use" then return end
+        self.thoughts:attempt(verb,workspace:GetServerTimeNow())
+        transmit(verb)
+    end
     local gui = Instance.new("ScreenGui")
     gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "TitledDuckGame",false,5
     gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
     self.gui = gui
-    local panelHeight = 114 + #Q.jobs*38
+    self.bubble,self.words=thoughtCloud(gui.Parent)
+    local panelHeight = 150 + pageRows*38
     local panel, pScale = scaled(gui,302,panelHeight,Vector2.new(0,0),px(13,10))
     local header = text(panel,"",px(0,0),px(302,68),17,paper,ink,true)
     local brand = text(header,"Titled Duck Game",px(14,6),px(206,28),23,paper)
@@ -2009,7 +2485,7 @@ function Hud.new(send)
     header.Activated:Connect(toggle)
     self.toggleHint.Activated:Connect(toggle)
     for i, job in ipairs(Q.jobs) do
-        local row = text(sheet,"",px(7,35+(i-1)*38),px(288,35),14,ink,faint,true)
+        local row = text(sheet,"",px(7,35+((i-1)%pageRows)*38),px(288,35),14,ink,faint,true)
         row.TextXAlignment = Enum.TextXAlignment.Left
         row.Activated:Connect(function()
             if self.state and not self.state.done[job.id] then
@@ -2021,6 +2497,9 @@ function Hud.new(send)
         end)
         self.rows[i] = row
     end
+    self.pageButton=text(sheet,"",px(7,35+pageRows*38),px(288,29),14,paper,green,true)
+    self.pageButton.Activated:Connect(function() self:page(self.pageNumber+1) end)
+    self:page(1)
     local guide,gScale = scaled(gui,455,76,Vector2.new(0.5,0),UDim2.new(0.5,0,0,10))
     self.guide = guide
     local card = box(guide,"TextButton",px(0,0),px(455,76),ink)
@@ -2042,7 +2521,7 @@ function Hud.new(send)
         self.buttons[i] = btn
     end
 
-    self.controls = Controls.new(self.buttons,send)
+    self.controls = Controls.new(self.buttons,transmit)
     local function layout()
         local size = gui.AbsoluteSize
         local compact = size.X&lt;940 or size.Y&lt;535 or Input.TouchEnabled
@@ -2077,6 +2556,7 @@ function Hud.new(send)
         if handled then return end
         local key = input.KeyCode
         if key==Enum.KeyCode.T or key==Enum.KeyCode.DPadUp then toggle() end
+        if key==Enum.KeyCode.DPadDown then sheet.Visible=true self:page(self.pageNumber+1) guide.Visible=gui.AbsoluteSize.X&gt;=590 end
         if key==Enum.KeyCode.DPadLeft then cycle(-1) end
         if key==Enum.KeyCode.DPadRight then cycle(1) end
         if key==Enum.KeyCode.R or key==Enum.KeyCode.ButtonL1 then cycle(1) end
@@ -2094,12 +2574,18 @@ end
 
 function Hud:refresh()
     local state = self.state
+    if self.lastSelection~=self.index then
+        self:page(math.ceil(self.index/pageRows))
+        self.lastSelection=self.index
+    end
     self.title.Text = Q.titles[state.finished and #Q.titles or state.score+1]
     self.score.Text = state.score.." / "..Q.total(state)
     for i,job in ipairs(Q.jobs) do
         local done, chosen = state.done[job.id],i==self.index
         self.rows[i].Text = "   "..(done and "✓  " or (chosen and "›   " or "    "))..job.label..Guide.count(state,job.id)
-        if job.id=="drive" and not done and not state.coop then self.rows[i].Text="    Getaway   ·   Needs two ducks" end
+        if job.coop and not done and not state.coop then
+            self.rows[i].Text="    "..job.label.."   ·   2 ducks"
+        end
         self.rows[i].TextColor3 = color(done and green or ink)
         self.rows[i].BackgroundColor3 = color(done and "D8E8C8" or (chosen and gold or faint))
     end
@@ -2120,11 +2606,16 @@ function Hud:update(state)
     self.controls:setRole(G.role(state,Players.LocalPlayer.UserId))
     self.buttons[4].Visible = not self.controls.role
     self.state = state
-    if state.items.phone.owner==Players.LocalPlayer.UserId and
-        (not old or old.items.phone.owner~=Players.LocalPlayer.UserId) then
-        for i,job in ipairs(Q.jobs) do
-            if job.id=="pear" then self.index=i break end
-        end
+    local uid=Players.LocalPlayer.UserId
+    local held=Q.holding(state,uid)
+    local focus
+    if held and (not old or Q.holding(old,uid)~=held) then
+        focus=({phone="pear",hours="closing",closed="closing"})[held]
+    end
+    if state.cart.rider==uid or state.cart.pusher==uid then focus="trolley" end
+    if state.jamAt and old and not old.jamAt and state.jamBy==uid then focus="jam" end
+    if focus then
+        for i,job in ipairs(Q.jobs) do if job.id==focus then self.index=i break end end
     end
     if state.done[Q.jobs[self.index].id] or Q.ready(state)
         or (self.index==#Q.jobs and old and not old.coop and state.coop) then
@@ -2133,17 +2624,24 @@ function Hud:update(state)
     self:refresh()
 end
 
-function Hud:tick(now, pos)
+function Hud:tick(now, pos,root)
     local state = self.state
     local held = Q.holding(state,Players.LocalPlayer.UserId)
     local point,hint = Guide.route(state,self.index,pos,held,now)
-    local verb = Guide.verb(state,pos,held)
+    local uid=Players.LocalPlayer.UserId
+    local verb = Guide.verb(state,pos,held,uid)
     local pad = Input:GetLastInputType()==Enum.UserInputType.Gamepad1
+    local buttons=pad and shortcuts.pad or (Input.TouchEnabled and shortcuts.touch or shortcuts.keyboard)
+    local msg=self.thoughts:tick(state,uid,pos,self.index,now,buttons)
+    self.bubble.Adornee=root
+    self.bubble.Enabled=msg~=nil and not Input:GetFocusedTextBox() and not (self.compact and self.sheet.Visible)
+    self.words.Text=msg or ""
     self.toggleHint.Text = pad and "D-pad ↑" or (Input.TouchEnabled and "Hide" or "T   hide")
     for i,k in ipairs(keys) do
         local left = (self.ready[k[1]] or 0)-now
         local name = i==1 and verb or k[2]
         local prefix = pad and k[4].."  " or (Input.TouchEnabled and "" or k[3].."  ")
+        self.buttons[i].Visible = i==1 or state.cart.rider~=uid
         self.buttons[i].Text = left&gt;0 and string.format("%.1fs",left) or prefix..name
         self.buttons[i].BackgroundColor3 = color(left&gt;0 and "AAC2BC" or (i==1 and gold or paper))
     end
@@ -2163,6 +2661,12 @@ function Hud:tick(now, pos)
         end
         return nil
     end
+    if state.cart.rider==uid or state.cart.pusher==uid then
+        self.mission.Text="Runaway trolley   /   "..state.cart.hits.." of "..#Q.displays
+        self.hint.Text=state.cart.pusher==uid and "Walk right down the lane or dash. Use Let go to stop pushing." or
+            (state.cart.pusher and "Hold on! Use Exit to jump out." or "A friend can push from the red handle on the left.")
+        return nil
+    end
     local title = Q.jobs[self.index].label
     if pad and not held then title=title.."    ‹ D-pad ›" end
     if state.finished then
@@ -2180,7 +2684,7 @@ return Hud
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="LocalScript" referent="RBX00000000000000000000000000000017">
+        <Item class="LocalScript" referent="RBX00000000000000000000000000000019">
           <Properties>
             <string name="Name">Main</string>
             <ProtectedString name="Source">local Players = game:GetService("Players")
@@ -2203,6 +2707,8 @@ channel.OnClientEvent:Connect(function(kind, a, b, c)
         hud:update(a)
     elseif kind=="car" and scene.state then
         scene.state.car, scene.state.angle, scene.state.pedal = a,b,c
+    elseif kind=="trolley" and scene.state then
+        scene.state.cart.x=a
     elseif kind=="seller" then
         scene.market.goal, scene.market.target, scene.market.distracted = a,b,c
     elseif kind=="keeper" then
@@ -2219,7 +2725,7 @@ channel:FireServer("sync")
 Players.PlayerRemoving:Connect(function(other) scene:player(other,nil) end)
 local focus, waypoint
 local obscured, refreshAt = {}, 0
-local function follow(camera,pos,dt,now)
+local function follow(camera,pos,root,dt,now)
     local riding = hud.controls.role
     local target = riding and scene.car.pos+V(-7,1,0) or V(pos.X,1.25,pos.Z-2)
     if not focus or (focus-target).Magnitude&gt;25 then focus=target end
@@ -2233,7 +2739,7 @@ local function follow(camera,pos,dt,now)
         for _,p in ipairs(obscured) do p.LocalTransparencyModifier = 0 end
         obscured = camera:GetPartsObscuringTarget({pos,pos+V(0,1,0)},{scene.root,player.Character})
         for _,p in ipairs(obscured) do p.LocalTransparencyModifier = 0.78 end
-        waypoint = hud:tick(now,pos)
+        waypoint = hud:tick(now,pos,root)
     end
 end
 
@@ -2242,20 +2748,20 @@ RunService:BindToRenderStep("ButtercupCamera",Enum.RenderPriority.Camera.Value+1
     local now = workspace:GetServerTimeNow()
     hud.controls:tick(now)
     scene.car:draw(scene.state,now,dt)
-    local pos
+    local pos,localRoot
     for _,other in ipairs(Players:GetPlayers()) do
         local character = other.Character
         local root = character and character:FindFirstChild("HumanoidRootPart")
         scene:player(other,root,now,dt)
-        if other==player and root then pos = root.Position end
+        if other==player and root then pos,localRoot = root.Position,root end
     end
-    if pos and workspace.CurrentCamera then follow(workspace.CurrentCamera,pos,dt,now) end
+    if pos and workspace.CurrentCamera then follow(workspace.CurrentCamera,pos,localRoot,dt,now) else hud.bubble.Enabled=false end
     scene:draw(now,dt,pos,waypoint)
 end)
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000018">
+        <Item class="ModuleScript" referent="RBX0000000000000000000000000000001A">
           <Properties>
             <string name="Name">Market</string>
             <ProtectedString name="Source">-- Timelines use server time, including for ducks joining halfway through a prank.
@@ -2266,6 +2772,7 @@ local A = require(script.Parent:WaitForChild("Actors"))
 local part, ball, disc, model = S.part,S.ball,S.disc,S.model
 local V, CF, rot = Vector3.new,CFrame.new,CFrame.Angles
 local cream, ink, red = "FFFBEB","303C53","E86B58"
+local Fair = require(script.Parent:WaitForChild("Fair"))
 local Market = {}
 Market.__index = Market
 
@@ -2307,12 +2814,23 @@ local function bottle(parent)
     return m
 end
 
+local function shopper(root)
+    local m,tag=villager(root,false)
+    m.Name="Ivy the shopper"
+    for _,piece in ipairs(m:GetDescendants()) do
+        if piece.Name=="Apron" or piece.Name=="Ribbon" then piece.Color=S.color("CF83B1") end
+    end
+    disc(m,"Shopping basket",1.36,0.94,V(-1.43,1.77,-0.56),"CA854D")
+    return m,tag
+end
+
 function Market.new(root)
     local pos=Q.sellerRoute[1]
     local self=setmetatable({root=root,goal=pos,pos=pos,distracted=0,facing=rot(0,math.pi,0),
         goods={},cans={},shards={},drops={}},Market)
     self.seller,self.sellerText=villager(root,true)
     self.courier,self.milkText=villager(root,false)
+    self.fair=Fair.new(root,shopper(root))
     self.bottle=bottle(root)
     self.puddle=ball(nil,"Spilled milk",V(4,0.12,3),V(0,0,0),cream)
     self.splash=part(nil,"Splash",V(0.1,0.1,0.1),V(0,0,0),cream)
@@ -2348,6 +2866,7 @@ function Market.new(root)
 end
 
 function Market:update(state)
+    self.fair:update(state)
     for category,good in pairs(self.goods) do
         if not state.picnic[category] then good:Destroy() self.goods[category]=nil end
     end
@@ -2447,7 +2966,7 @@ return Market
 </ProtectedString>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="RBX00000000000000000000000000000019">
+        <Item class="ModuleScript" referent="RBX0000000000000000000000000000001B">
           <Properties>
             <string name="Name">Scene</string>
             <ProtectedString name="Source">-- Shared state determines every lasting change. Late joiners see the same escape and village.
@@ -2599,7 +3118,9 @@ function Scene:player(player, root, now, dt)
     local base = root.CFrame*CF(0,-1.5,0)
     if water then base = base*CF(0,0.06*math.sin(now*5),0) end
     local seat = G.role(self.state,uid)
-    if seat and self.car.frame then base,speed = self.car.frame*G.seat(seat),0 end
+    if self.state.cart.rider==uid then
+        base,speed=CF(self.market.fair.x,1.12,Q.cartZ)*rot(0,-math.pi/2,0),0
+    elseif seat and self.car.frame then base,speed = self.car.frame*G.seat(seat),0 end
     duck:draw(base,speed,now,dt,not seat and math.abs(vel.Y)&gt;3,self.state.finished ~= nil)
     if seat then duck:ride(self.car.frame,seat,self.car.angle,self.state.pedal) end
     duck.caption.Text = duck.quack &gt; now and "QUACK!" or ((duck.poo or 0)&gt;now and "Plop!" or
@@ -2641,6 +3162,7 @@ function Scene:draw(now, dt, pos, waypoint)
                 (CF(item.pos+V(0,0.41+math.sin(now*3)*0.09,0))*rot(0,math.sin(now)*0.44,0.19)))
         end
     end
+    self.market.fair:draw(state,now,dt)
     self.market:drawSeller(now,dt)
     self.market:drawMilk(state,now)
     self.market:drawPumpkin(state,now)
@@ -2678,6 +3200,125 @@ function Scene:draw(now, dt, pos, waypoint)
 end
 
 return Scene
+</ProtectedString>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="RBX0000000000000000000000000000001C">
+          <Properties>
+            <string name="Name">Thoughts</string>
+            <ProtectedString name="Source">-- Private hints. This module samples local movement and the existing replicated
+-- round state. No idle times, input history or hint data leave the client.
+local Q = require(game:GetService("ReplicatedStorage").DuckShared.Village)
+local Guide = require(script.Parent.Guide)
+local Thoughts = {}
+Thoughts.__index = Thoughts
+
+local function progress(state,uid,index)
+    local flags={state.started,state.score,index,#state.tracks,state.cart.hits,state.pecks,
+        state.gate,Q.holding(state,uid) or "-",state.picnic.fruit or "-",state.picnic.veg or "-"}
+    for _,group in ipairs({state.walks,state.cats,state.wheels}) do
+        local count=0
+        for _ in pairs(group) do count=count+1 end
+        flags[#flags+1]=count
+    end
+    for _,name in ipairs({"open","keys","hiddenHours","jamAt","toss","rollAt","spill","steer","pedals"}) do
+        flags[#flags+1]=state[name] and 1 or 0
+    end
+    flags[#flags+1]=state.cart.rider or "-"
+    flags[#flags+1]=state.cart.pusher or "-"
+    for i,value in ipairs(flags) do flags[i]=tostring(value) end
+    return table.concat(flags,"/")
+end
+
+function Thoughts.new()
+    return setmetatable({cooldown=0,attempts=0,shown=0},Thoughts)
+end
+
+function Thoughts:attempt(verb,now)
+    if not self.anchor then return end
+    if self.lastVerb~=verb or now-self.firstTry&gt;7 then
+        self.firstTry,self.attempts=now,0
+    end
+    if self.attempts==0 or now-self.lastTry&gt;=0.3 then
+        self.attempts=self.attempts+1
+        self.lastVerb,self.lastTry=verb,now
+        if self.attempts==3 then self.checkAt=now+1.5 end
+    end
+end
+
+local function advice(state,uid,pos,index,now,buttons,alternate)
+    local held=Q.holding(state,uid)
+    local job=Q.jobs[index]
+    local id=job.id
+    local use,quack,jump,dash=buttons.use,buttons.quack,buttons.jump,buttons.dash
+    if state.cart.rider==uid then
+        return state.cart.pusher and "I'm the passenger. My friend pushes me through the fruit!" or
+            "A friend can push the red handle. "..use.." lets me hop out."
+    end
+    if state.cart.pusher==uid then return "I can walk right along the stalls. "..dash.." gives me a boost!" end
+    if state.steer==uid or state.pedals==uid then
+        if not state.steer or not state.pedals then return "I need a second duck in the car. "..use.." gets me out." end
+        return state.steer==uid and "I'll line us up with the striped posts." or "I can hold the brake to reverse for another try."
+    end
+    if held=="hours" then return "That empty wooden crate to the right could hide the hours." end
+    if held=="closed" then
+        return state.hiddenHours and "I'll hang this where the green hours used to be." or "The green sign has to go first. I can drop this one."
+    end
+    if held=="phone" then return Q.canThrow(pos) and (use.." for a splash test!") or "Either bridge would make a fine launch pad." end
+    if held=="key" then return "This brass key might fit the butcher's barn." end
+    if held then
+        local station=Q.near(state,pos,held)
+        if station then return use.." to "..Q.stations[station].verb:lower().." here." end
+        if id=="mail" and Q.stations.mail.accepts[held] then return "The red postbox is across the right bridge." end
+        if id=="pink" and Q.stations.pink.accepts[held] then return "The fountain is across the left bridge." end
+        if not state.picnic[Q.produce[held]] then return "I could stash this by the west bridge. The seller hates water." end
+        return use.." to drop this and free my bill."
+    end
+    if id=="scales" then
+        if Q.distance(pos,Q.scales)&gt;8 then return "The brass scales are across from the carrot stall, by the west bridge." end
+        local _,ready=Q.shopping(state,now)
+        return ready and (jump.." now! I need to land on the brass pan.") or "I'll wait beside the dial until the shopper stops."
+    elseif id=="jam" and state.jamAt then
+        return #state.tracks&gt;0 and "More prints! I'll walk away from the jam and avoid water." or "Red puddle first. Then a stroll along the stalls."
+    elseif id=="closing" and state.hiddenHours then return "There's a spare CLOSED sign near the hay."
+    elseif id=="rescue" then
+        if Q.distance(pos,Q.stations.rescue.pos)&lt;9 then return quack.." to distract the butcher. Then "..use.." three times." end
+        if alternate then return "No key? Three pecks should loosen that barn latch." end
+        return "I saw a brass key to the left of the bakery."
+    elseif id=="milk" then return "I'll sneak up on Daisy. "..quack.." when she lifts the bottle!"
+    elseif id=="mess" then return "Blue pavement! There's some by the bakery, postbox and fountain."
+    elseif id=="wind" then return dash.." beside a pinwheel to make it spin."
+    elseif id=="cats" then return "A sleeping cat! "..quack.." near the Zzz marks."
+    elseif id=="bowling" then return dash.." into the pumpkin near the orchard stall."
+    elseif id=="crown" and not Q.ready(state) then return "I'll pick another unfinished prank on the checklist." end
+    local _,hint=Guide.route(state,index,pos,held,now)
+    return hint
+end
+
+function Thoughts:tick(state,uid,pos,index,now,buttons)
+    local key=progress(state,uid,index)
+    if key~=self.key or state.finished or (self.lastTick and now-self.lastTick&gt;6) then
+        if state.started~=self.round then self.round,self.cooldown=state.started,0 end
+        self.key,self.anchor,self.explored,self.advanced=key,pos,now,now
+        self.attempts,self.checkAt,self.message,self.shown=0,nil,nil,0
+    end
+    self.lastTick=now
+    if state.finished then return end
+    if Q.distance(self.anchor,pos)&gt;=12 then self.anchor,self.explored=pos,now end
+    if self.message and (now&gt;=self.hideAt or Q.distance(self.location,pos)&gt;6) then self.message=nil end
+    local retry=self.checkAt and now&gt;=self.checkAt
+    if retry or (self.checkAt and self.lastTry and now-self.lastTry&gt;7) then
+        self.checkAt,self.attempts=nil,0
+    end
+    if now&gt;=self.cooldown and (retry or now-self.explored&gt;=24 or now-self.advanced&gt;=65) then
+        self.message=advice(state,uid,pos,index,now,buttons,self.shown&gt;0)
+        self.location,self.hideAt,self.cooldown=pos,now+8,now+42
+        self.shown=self.shown+1
+    end
+    return self.message
+end
+
+return Thoughts
 </ProtectedString>
           </Properties>
         </Item>

@@ -10,9 +10,11 @@ A flock of ducks has arrived in Buttercup Brook. Rescue three ducklings from the
 
 1. Download [TitledDuckGame.rbxlx](TitledDuckGame.rbxlx) using the **Download raw file** button on GitHub. You can also download the repository ZIP and extract it.
 2. Open the local place in Roblox Studio. The map is built at runtime, so the editor starts empty.
-3. Press **Play** to spawn as a duck. For the getaway, start a **Server & Clients** test with two players. Both clients need to be in the same server.
+3. Press **Play** to spawn as a duck. For the getaway and trolley, start a **Server & Clients** test with two players. Both clients need to be in the same server.
 
-Select a checklist row to point the yellow arrow at a destination. Click the title to show or hide the list. The hint panel cycles through unfinished tasks. Everyone on the server shares the checklist, titles and finale. One duck can finish all 11 solo objectives. A second player adds a twelfth objective, the getaway.
+Select a checklist row to point the yellow arrow at a destination. Click the title to show or hide the list. Click the hint panel to cycle through unfinished tasks. Everyone on the server shares the checklist, titles and finale. There are 14 solo objectives including the coronation. A second player adds the runaway trolley and getaway for a total of 16. If a partner leaves, finished co-op pranks keep their credit and unfinished ones become optional.
+
+See [Playtesting from a PC or phone](PLAYTEST.md) to connect Studio to a local Codex session, check collisions and test the controls.
 
 ## Controls
 
@@ -27,10 +29,17 @@ Select a checklist row to point the yellow arrow at a destination. Click the tit
 | Next objective | R | D-pad right or LB |
 | Previous objective | Click a row | D-pad left |
 | Show or hide checklist | T | D-pad up |
+| Change checklist page | Click Page | D-pad down |
 | Steering duck | Hold A or D | Left stick left or right |
 | Pedal duck | Hold W or S | RT for gas, LT for brake and reverse |
 
 Touch players use Roblox movement and the on-screen action buttons. In the car, hold the two buttons for your seat. Release to centre the wheel or coast.
+
+## Thought clouds
+
+A private cloud above your duck suggests one next step. A duck carrying the green sign might wonder where to hide it. A duck beside the scales gets a cue about when to jump. Each player sees their own hints, even when the flock is working on different pranks.
+
+The game looks for 24 seconds within a 12-stud radius, 65 seconds of travelling without progress, or three attempts at the same action in seven seconds without progress. It gives the server 1.5 seconds to confirm repeated actions. Progress or moving more than six studs clears a cloud. It fades after eight seconds and waits at least 42 seconds between hints. These checks run on the player's device.
 
 ## Pear Store and Buttercup Market
 
@@ -38,6 +47,10 @@ Touch players use Roblox movement and the on-screen action buttons. In the car, 
 - **Make the milk bottle smash** — Follow Daisy between the dairy and the bakery. Wait for her to pick up a glass bottle and show **Quack now!**. Get close and press B or Q. If you miss, she makes another delivery every 12 seconds.
 - **Steal fruit and veg** — Carry one apple or berry and one carrot, beet or cabbage to the picnic basket by the west bridge. Pip chases the duck with the produce. A partner without produce can quack nearby to draw him away. Playing solo? Dash across the water before he catches up. Stashing an item replenishes its market display.
 - **Bowl over the tins** — Push the big pumpkin by the orchard stall with X or E, or dash into it. Watch it roll down the promenade and knock over six tins.
+- **Rig the scales** — Look for the shopper in pink by the west bridge. Jump onto the brass pan while she buys carrots. If you're already on the scales, hop again.
+- **Runaway trolley** — With two ducks and empty bills, use **Ride** by the basket outside the Pear Store. A partner uses **Push** at the red handle on the left, then walks or dashes right through three fruit stands. Use **Exit** or **Let go** to swap. Smashed displays stay down.
+- **Fake a market closing** — Take the green hours from the riverside post, hide them in the empty crate to the right, then hang the red CLOSED sign from the hay bales on the same post. A friend can collect the replacement while you hide the original.
+- **Jam disaster** — Tip the bakery jar, step into the raspberry puddle and leave ten webbed footprints between you. The river rinses your feet and jam wears off after 18 seconds. Walk through the puddle again to get sticky.
 
 ## The getaway
 
@@ -79,9 +92,11 @@ python3 tools/build.py --check
 lua tests/round.lua
 ```
 
-The last command uses Lua 5.3+ or `texlua`. It exercises the production round, guidance, seller, driving and controller modules with a small vector stand-in. The build check round-trips the XML and compares every embedded script with its source. Keep source and place changes together.
+The last command uses Lua 5.3+ or `texlua`. It exercises the production round, market pranks, private hints, guidance, seller, driving and controller modules with a small vector stand-in. The build check round-trips the XML and compares every embedded script with its source. Keep source and place changes together.
 
 ### Studio playtest checklist
+
+Start with the [collision probe and new market checks](PLAYTEST.md#studio-checks).
 
 - Run a solo round. Check the camera at the barn, a swim across the brook, both ingredient choices and a coronation.
 - Use two clients to try both barn solutions, steal the cottage keys, swap seats, miss a gate and drive through all three.

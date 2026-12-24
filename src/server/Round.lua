@@ -1,6 +1,7 @@
 -- Domain logic has no event connections or wall clock. Times are monotonic seconds.
 local Q = require(game:GetService("ReplicatedStorage").DuckShared.Village)
 local Seller = require(script.Parent.Seller)
+local Pranks = require(script.Parent.Pranks)
 local Drive = require(script.Parent.Drive)
 local Round = {}
 Round.__index = Round
@@ -20,6 +21,7 @@ function Round.new(now)
         timers = {}, dirty = true,
     }, Round)
     round.drive = Drive.new(round.state)
+    round.pranks = Pranks.new(round.state)
     return round
 end
 
@@ -50,6 +52,7 @@ function Round:mark(group, locations, id, pos, radius, now)
 end
 
 function Round:leave(uid)
+    if self.pranks:leave(uid) then self.dirty=true end
     if self.drive:leave(uid) then self.dirty = true end
     local held = Q.holding(self.state, uid)
     if held then
@@ -66,6 +69,7 @@ function Round:act(uid, pos, action, now)
     self.timers[uid] = t
     if not t[action] or now < t[action] then return end
     local state, keeper = self.state, self.keeper
+    if state.cart.rider==uid and action~="use" then return end
     if action == "quack" then
         t.quack = now + 0.85
         local courier,carrying = Q.milkRun(state,now)
@@ -116,6 +120,11 @@ function Round:act(uid, pos, action, now)
     t.use = now + 0.2
     local held = Q.holding(state, uid)
     if not held then
+        local trolley,msg = self.pranks:useCart(uid,pos)
+        if trolley then
+            self.dirty=true
+            return trolley,msg
+        end
         local event = self.drive:use(uid,pos)
         if event then
             self.dirty = true
@@ -132,6 +141,10 @@ function Round:act(uid, pos, action, now)
             state.toss = {uid=uid, start=V(pos.X,pos.Y+0.5,pos.Z), target=Q.riverTarget(pos), at=now}
             self.dirty = true
             return "throw"
+        end
+        if near=="hide" then
+            item.used,state.hiddenHours,self.dirty=true,true,true
+            return "deliver","Hours hidden! Get the red CLOSED sign beside the hay."
         end
         if near=="picnic" then
             state.picnic[Q.produce[held]] = held
@@ -150,6 +163,9 @@ function Round:act(uid, pos, action, now)
         end
         self.dirty = true
         return near and "deliver" or "drop"
+    elseif near=="jar" then
+        state.jamAt,state.jamBy,self.dirty=now,uid,true
+        return "tip","Step in the jam and leave ten sticky footprints on dry land."
     elseif near=="pumpkin" then
         state.rollAt,self.dirty = now,true
         return "roll"
@@ -169,6 +185,8 @@ function Round:act(uid, pos, action, now)
         local item = state.items[near]
         item.owner, item.returnAt = uid, nil
         self.dirty = true
+        if near=="hours" then return "grab","Hide the hours in the empty crate to your right." end
+        if near=="closed" then return "grab","Hang this on the market post once the hours are hidden." end
         if near=="phone" then
             return "grab", "Pear One acquired! Get to the river and press Throw."
         end
@@ -191,7 +209,17 @@ function Round:step(positions, now, dt, connected)
     if state.rollAt and not state.done.bowling and now>=state.rollAt+Q.rollTime then
         self:finish("bowling",now)
     end
-    local changed, result = self.drive:step(positions,now,dt,connected)
+    if not state.finished then
+        if not connected then
+            connected=0
+            for _ in pairs(positions) do connected=connected+1 end
+        end
+        if state.coop~=(connected>=2) then
+            state.coop,self.dirty=connected>=2,true
+        end
+    end
+    self.pranks:step(self,positions,now,dt)
+    local changed, result = self.drive:step(positions,now,dt)
     if changed then self.dirty = true end
     if result=="won" then self:finish("drive",now) end
     if result=="miss" then state.missed = now end
@@ -220,7 +248,7 @@ function Round:step(positions, now, dt, connected)
             if Q.byPumpkin(state,pos) then state.rollAt,self.dirty=now,true end
         end
         local held = Q.holding(state,uid)
-        if pos.Z < -8 and now >= k.distractedUntil and held and not Q.produce[held] then
+        if pos.Z < -8 and now >= k.distractedUntil and (held=="phone" or held=="key") then
             local d = Q.distance(pos, k.pos)
             if d < nearest then target, nearest = uid, d end
         end
