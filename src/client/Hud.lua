@@ -64,7 +64,10 @@ function Hud.new(send)
     local caption = text(sheet,"FLOCK CHECKLIST",px(14,7),px(165,24),13,green)
     caption.TextXAlignment = Enum.TextXAlignment.Left
     self.toggleHint = text(sheet,"T   hide",px(190,7),px(98,24),13,ink,nil,true)
-    local function toggle() sheet.Visible = not sheet.Visible end
+    local function toggle()
+        sheet.Visible = not sheet.Visible
+        if self.guide then self.guide.Visible = not (gui.AbsoluteSize.X<590 and sheet.Visible) end
+    end
     header.Activated:Connect(toggle)
     self.toggleHint.Activated:Connect(toggle)
     for i, job in ipairs(Q.jobs) do
@@ -75,12 +78,13 @@ function Hud.new(send)
                 self.index = i
                 self:refresh()
                 self.expires = 0
-                if self.compact then sheet.Visible = false end
+                if self.compact then sheet.Visible = false self.guide.Visible = true end
             end
         end)
         self.rows[i] = row
     end
     local guide,gScale = scaled(gui,455,76,Vector2.new(0.5,0),UDim2.new(0.5,0,0,10))
+    self.guide = guide
     local card = box(guide,"TextButton",px(0,0),px(455,76),ink)
     card.Text = ""
     self.mission = text(card,"Buttercup Brook",px(10,4),px(435,25),17,gold)
@@ -106,6 +110,7 @@ function Hud.new(send)
         local compact = size.X<940 or size.Y<535 or Input.TouchEnabled
         if self.compact~=compact then sheet.Visible = not compact end
         self.compact = compact
+        guide.Visible = not (size.X<590 and sheet.Visible)
         local ps = math.clamp(math.min(size.X/925,(size.Y-20)/418),0.64,1)
         pScale.Scale = ps
         if compact and size.X<590 then
@@ -174,7 +179,8 @@ function Hud:update(state)
     self.controls:setRole(G.role(state,Players.LocalPlayer.UserId))
     self.buttons[4].Visible = not self.controls.role
     self.state = state
-    if state.done[Q.jobs[self.index].id] or Q.ready(state) then
+    if state.done[Q.jobs[self.index].id] or Q.ready(state)
+        or (self.index==#Q.jobs and old and not old.coop and state.coop) then
         self.index = Guide.next(state,self.index)
     end
     self:refresh()

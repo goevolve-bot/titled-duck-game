@@ -97,6 +97,18 @@ function Actors.duck(parent, uid, small)
         elseif crown.Parent then crown.Parent = nil end
         self.beak = face*CF(0,-0.29*scale,-1.62*scale)
     end
+    function self:ride(frame,role,angle,pedal)
+        if role=="steer" then
+            for s,wing in pairs(wings) do
+                wing.CFrame = frame*CF(-1.06+s*0.72,2.51+s*angle*0.44,-0.69)*rot(0,s*0.2,-s*0.52)
+            end
+        else
+            for s,leg in pairs(feet) do
+                local push = pedal==s and 0.31 or 0
+                leg.CFrame = frame*CF(1.06+s*0.39,1.58-push*0.35,-1.01-push)*rot(0.34-push,0,0)
+            end
+        end
+    end
     function self:destroy()
         crown:Destroy()
         m:Destroy()

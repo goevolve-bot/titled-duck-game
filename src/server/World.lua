@@ -21,7 +21,7 @@ local function townHouse(parent, x, z, i)
         part(m, "Tiles", V(9.35,0.8,12), CF(x+sign*4,h+2,z)*rot(0,0,-sign*0.48),roof)
         if sign == 1 then
             for j = 1,4 do
-                part(m,"Gable", V(16-j*3,1.1,11), V(x,h+j-0.5,z),col)
+                part(m,"Gable", V(16-j*3.85,1.1,11), V(x,h+j-0.5,z),col)
             end
         end
         for level = 1,math.floor(h/5) do
@@ -153,11 +153,11 @@ local function farm(parent)
         part(m,"Roof",V(12,0.72,16.8),CF(s*5.15,11,-33.6)*rot(0,0,-s*0.48),roof)
         beam(m,"Fascia",V(s*10.4,8.25,-25.2),V(0,13.7,-25.2),0.48,cream)
         for i=1,3 do
-            disc(m,"Hay",3,1.3,V(s*(11+i*1.6),0.65,-29+i), "EFC379",true)
+            disc(m,"Hay",3,1.3,V(s*(9.5+i*2.76),0.65,-29+i), "EFC379",true)
         end
     end
     for i=0,5 do
-        part(m,"Loft",V(20-3.6*i,1,14.8),V(0,8.5+i,-33.6),paint)
+        part(m,"Loft",V(18.2-3.6*i,1,14.8),V(0,8.5+i,-33.6),paint)
     end
     part(m,"Lintel",V(20,0.65,0.7),V(0,8.25,-25.85),cream)
     part(m,"Shade",V(10,8,0.2),V(0,4,-29.85),"603F4F")
@@ -165,8 +165,8 @@ local function farm(parent)
     S.sign(m,"BUTCHER'S BARN",V(12,2.15,0.6),CF(0,9.65,-25.75),cream,ink)
     part(m,"Key stand",V(3.5,1.5,3.5),V(25,0.75,-23),timber,nil,true)
     part(m,"Key cushion",V(3.3,0.3,3.3),V(25,1.6,-23),"BD687A")
-    for _, s in ipairs({-1}) do
-        local x = s*32
+    do
+        local x = -32
         for i=-8,8 do
             part(parent,"Picket",V(0.72,2.7,0.35),V(x+i*2,1.35,39),cream)
         end
@@ -246,6 +246,48 @@ local function road(world)
     end
 end
 
+local function countryside(world)
+    -- Continue the pasture beyond the playable hedges, including the driving camera's view.
+    local m = model(world,"Pastures")
+    part(m,"Farmland",V(520,2,520),V(0,-3.5,0),"ABCC8F")
+    for _,side in ipairs({-1,1}) do
+        for i=-3,3 do
+            ball(m,"Copse",V(32,12+4*(i%3),40),V(side*(90+i%2*6),0,i*26),"91BC83")
+        end
+        for i=-2,2 do
+            local x = side*(15+i*3)
+            disc(m,"Stepping stone",2.5,0.12,V(x,0.02,29+i*1.9),"E4D7B1")
+        end
+        for _,x in ipairs({-53,-18,21,46}) do
+            for j=1,4 do
+                local p = V(x+j*0.6,0,side*(7+j%2*0.5))
+                disc(m,"Reed",0.12,2+j%3*0.5,p+V(0,1,0),"77A362")
+                disc(m,"Cattail",0.26,0.8,p+V(0,2+j%3*0.25,0),"996644")
+            end
+        end
+    end
+    for _,x in ipairs({-13,12}) do
+        local bench = model(m,"Garden bench")
+        for k=-1,1 do
+            part(bench,"Slat",V(6.2,0.21,0.57),V(x,1.25,23+0.6*k),"D49968")
+        end
+        for k=1,2 do
+            part(bench,"Back",V(6.2,0.51,0.16),V(x,1.35+k*0.6,23.85),"D49968")
+        end
+        for _,s in ipairs({-1,1}) do
+            part(bench,"Leg",V(0.32,1.3,1.7),V(x+s*2.5,0.65,23),pine)
+            part(bench,"Support",V(0.32,2.8,0.31),V(x+s*2.5,1.4,24),pine)
+        end
+    end
+    for _, x in ipairs({-47,-31,-5,6,17,45,52}) do
+        for j=1,7 do
+            local p = V(x+j%4*0.71,0,34+math.sin(j+x)*1.9)
+            ball(m,"Clover",V(0.62,0.39,0.65),p+V(0,0.17,0),"8EB771")
+            ball(m,"Daisy",V(0.39,0.28,0.42),p+V(0,0.41,0),j%2==1 and cream or gold)
+        end
+    end
+end
+
 function World.build()
     local lighting = game:GetService("Lighting")
     lighting.ClockTime = 14
@@ -281,6 +323,7 @@ function World.build()
             i%3 == 0 and "BDECE4" or "71D8D8")
     end
     for i,x in ipairs({-46,-25,25,46}) do townHouse(world,x,-39,i) end
+    countryside(world)
     farm(world)
     part(world,"Meadow",V(128,4,25),V(0,-2,60.5),"BEDB90",nil,true)
     local door = cottage(world)

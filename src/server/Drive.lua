@@ -6,7 +6,7 @@ Drive.__index = Drive
 
 function Drive.new(state)
     state.car, state.angle, state.gate = G.start, 0, 1
-    return setmetatable({state=state, speed=0, steer=0, pedals=0, untilAt={}, last={}, packet=0},Drive)
+    return setmetatable({state=state, speed=0, steer=0, pedals=0, untilAt={}, last={}},Drive)
 end
 
 function Drive:leave(uid)
@@ -43,7 +43,7 @@ local function approach(a,b,amount)
     return a+math.clamp(b-a,-amount,amount)
 end
 
-function Drive:step(positions,now,dt)
+function Drive:step(positions,now,dt,connected)
     local state = self.state
     if state.finished or state.done.drive then return end
     local count, a, b = 0,nil,nil
@@ -52,6 +52,7 @@ function Drive:step(positions,now,dt)
         if G.close(pos,G.pads[1],2.25) then a=uid end
         if G.close(pos,G.pads[2],2.25) then b=uid end
     end
+    count = connected or count
     local changed = false
     if state.coop~=(count>=2) then
         state.coop = count>=2

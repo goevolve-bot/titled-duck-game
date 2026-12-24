@@ -10,6 +10,7 @@ return function()
     PhysicsService:CollisionGroupSetCollidable("Flock","Flock",false)
     local rig = Instance.new("Model")
     rig.Name = "StarterCharacter"
+    rig:SetAttribute("DuckRig",true)
 
     local function bone(name, size, offset, parent, joint)
         local p = Instance.new("Part")

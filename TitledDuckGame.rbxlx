@@ -153,7 +153,7 @@ local Q = {
     titles = {"Unlicensed Duck", "Local Nuisance", "Baron of Bother", "Count of Crumbs",
         "Duke of Drizzle", "Knight of the Pond", "Prince of Pranks", "Duchess of Drift", "Monarch of Buttercup"},
     jobs = {
-        {id = "rescue", label = "Free the ducks from the barn", hint = "Bring the brass key or distract the butcher and peck the latch three times."},
+        {id = "rescue", label = "Free the ducks from the barn", hint = "Take the key beside the bakery, or distract the butcher and peck the latch three times."},
         {id = "mess", label = "Poo on three sidewalks", hint = "Poo on the blue paving by the bakery, postbox and fountain."},
         {id = "cats", label = "Wake the three village cats", hint = "Quack beside each sleeping cat. Look for Zzz."},
         {id = "mail", label = "Post a vegetable", hint = "Grab a carrot or a beet and take it to the red postbox."},
@@ -261,7 +261,7 @@ Drive.__index = Drive
 
 function Drive.new(state)
     state.car, state.angle, state.gate = G.start, 0, 1
-    return setmetatable({state=state, speed=0, steer=0, pedals=0, untilAt={}, last={}, packet=0},Drive)
+    return setmetatable({state=state, speed=0, steer=0, pedals=0, untilAt={}, last={}},Drive)
 end
 
 function Drive:leave(uid)
@@ -298,7 +298,7 @@ local function approach(a,b,amount)
     return a+math.clamp(b-a,-amount,amount)
 end
 
-function Drive:step(positions,now,dt)
+function Drive:step(positions,now,dt,connected)
     local state = self.state
     if state.finished or state.done.drive then return end
     local count, a, b = 0,nil,nil
@@ -307,6 +307,7 @@ function Drive:step(positions,now,dt)
         if G.close(pos,G.pads[1],2.25) then a=uid end
         if G.close(pos,G.pads[2],2.25) then b=uid end
     end
+    count = connected or count
     local changed = false
     if state.coop~=(count&gt;=2) then
         state.coop = count&gt;=2
@@ -379,6 +380,12 @@ local lastInput, lastSync, connected, seated = {}, {}, {}, {}
 
 local function spawn(player, character)
     round:leave(player.UserId)
+    if not character:GetAttribute("DuckRig") then
+        task.defer(function()
+            if player.Parent and player.Character==character then player:LoadCharacterAsync() end
+        end)
+        return
+    end
     local h = character:WaitForChild("Humanoid",10)
     local root = character:WaitForChild("HumanoidRootPart",10)
     if not h or not root or player.Character ~= character then return end
@@ -457,11 +464,16 @@ RunService.Heartbeat:Connect(function(dt)
     if elapsed &lt; 0.05 then return end
     local now = clock()
     local positions, byId = {}, {}
-    if round.state.restart and now &gt;= round.state.restart then
+    local restarting = round.state.restart and now &gt;= round.state.restart
+    if restarting then
         round = Round.new(now)
     end
     for _, player in ipairs(Players:GetPlayers()) do
         local p, h = locate(player)
+        if p and restarting and p.X&gt;21 and p.X&lt;41 and p.Z&gt;25 and p.Z&lt;39 then
+            player.Character:PivotTo(CFrame.new(Q.spawn+Vector3.new(0,2,0)))
+            p=Q.spawn
+        end
         if p then
             local uid = player.UserId
             positions[uid], byId[uid] = p, player
@@ -470,7 +482,7 @@ RunService.Heartbeat:Connect(function(dt)
             if h.WalkSpeed ~= speed then h.WalkSpeed = speed end
         end
     end
-    local caught = round:step(positions,now,math.min(elapsed,0.2))
+    local caught = round:step(positions,now,math.min(elapsed,0.2),#Players:GetPlayers())
     elapsed = 0
     if caught then channel:FireClient(byId[caught],"notice","Caught! Your loot went back to the stall.") end
     local state = round.state
@@ -501,7 +513,7 @@ RunService.Heartbeat:Connect(function(dt)
         local k = round.keeper
         channel:FireAllClients("keeper",k.pos,k.target,k.distractedUntil)
         if state.steer and state.pedals then
-            channel:FireAllClients("car",state.car,state.angle,round.drive.speed)
+            channel:FireAllClients("car",state.car,state.angle,round.drive.pedals)
         end
     end
 end)
@@ -523,6 +535,7 @@ return function()
     PhysicsService:CollisionGroupSetCollidable("Flock","Flock",false)
     local rig = Instance.new("Model")
     rig.Name = "StarterCharacter"
+    rig:SetAttribute("DuckRig",true)
 
     local function bone(name, size, offset, parent, joint)
         local p = Instance.new("Part")
@@ -712,9 +725,9 @@ function Round:act(uid, pos, action, now)
 end
 
 -- The butcher sticks to the unobstructed lane between the stalls and the water.
-function Round:step(positions, now, dt)
+function Round:step(positions, now, dt, connected)
     local state, k = self.state, self.keeper
-    local changed, result = self.drive:step(positions,now,dt)
+    local changed, result = self.drive:step(positions,now,dt,connected)
     if changed then self.dirty = true end
     if result=="won" then self:finish("drive",now) end
     if result=="miss" then state.missed = now end
@@ -797,7 +810,7 @@ local function townHouse(parent, x, z, i)
         part(m, "Tiles", V(9.35,0.8,12), CF(x+sign*4,h+2,z)*rot(0,0,-sign*0.48),roof)
         if sign == 1 then
             for j = 1,4 do
-                part(m,"Gable", V(16-j*3,1.1,11), V(x,h+j-0.5,z),col)
+                part(m,"Gable", V(16-j*3.85,1.1,11), V(x,h+j-0.5,z),col)
             end
         end
         for level = 1,math.floor(h/5) do
@@ -929,11 +942,11 @@ local function farm(parent)
         part(m,"Roof",V(12,0.72,16.8),CF(s*5.15,11,-33.6)*rot(0,0,-s*0.48),roof)
         beam(m,"Fascia",V(s*10.4,8.25,-25.2),V(0,13.7,-25.2),0.48,cream)
         for i=1,3 do
-            disc(m,"Hay",3,1.3,V(s*(11+i*1.6),0.65,-29+i), "EFC379",true)
+            disc(m,"Hay",3,1.3,V(s*(9.5+i*2.76),0.65,-29+i), "EFC379",true)
         end
     end
     for i=0,5 do
-        part(m,"Loft",V(20-3.6*i,1,14.8),V(0,8.5+i,-33.6),paint)
+        part(m,"Loft",V(18.2-3.6*i,1,14.8),V(0,8.5+i,-33.6),paint)
     end
     part(m,"Lintel",V(20,0.65,0.7),V(0,8.25,-25.85),cream)
     part(m,"Shade",V(10,8,0.2),V(0,4,-29.85),"603F4F")
@@ -941,8 +954,8 @@ local function farm(parent)
     S.sign(m,"BUTCHER'S BARN",V(12,2.15,0.6),CF(0,9.65,-25.75),cream,ink)
     part(m,"Key stand",V(3.5,1.5,3.5),V(25,0.75,-23),timber,nil,true)
     part(m,"Key cushion",V(3.3,0.3,3.3),V(25,1.6,-23),"BD687A")
-    for _, s in ipairs({-1}) do
-        local x = s*32
+    do
+        local x = -32
         for i=-8,8 do
             part(parent,"Picket",V(0.72,2.7,0.35),V(x+i*2,1.35,39),cream)
         end
@@ -1022,6 +1035,48 @@ local function road(world)
     end
 end
 
+local function countryside(world)
+    -- Continue the pasture beyond the playable hedges, including the driving camera's view.
+    local m = model(world,"Pastures")
+    part(m,"Farmland",V(520,2,520),V(0,-3.5,0),"ABCC8F")
+    for _,side in ipairs({-1,1}) do
+        for i=-3,3 do
+            ball(m,"Copse",V(32,12+4*(i%3),40),V(side*(90+i%2*6),0,i*26),"91BC83")
+        end
+        for i=-2,2 do
+            local x = side*(15+i*3)
+            disc(m,"Stepping stone",2.5,0.12,V(x,0.02,29+i*1.9),"E4D7B1")
+        end
+        for _,x in ipairs({-53,-18,21,46}) do
+            for j=1,4 do
+                local p = V(x+j*0.6,0,side*(7+j%2*0.5))
+                disc(m,"Reed",0.12,2+j%3*0.5,p+V(0,1,0),"77A362")
+                disc(m,"Cattail",0.26,0.8,p+V(0,2+j%3*0.25,0),"996644")
+            end
+        end
+    end
+    for _,x in ipairs({-13,12}) do
+        local bench = model(m,"Garden bench")
+        for k=-1,1 do
+            part(bench,"Slat",V(6.2,0.21,0.57),V(x,1.25,23+0.6*k),"D49968")
+        end
+        for k=1,2 do
+            part(bench,"Back",V(6.2,0.51,0.16),V(x,1.35+k*0.6,23.85),"D49968")
+        end
+        for _,s in ipairs({-1,1}) do
+            part(bench,"Leg",V(0.32,1.3,1.7),V(x+s*2.5,0.65,23),pine)
+            part(bench,"Support",V(0.32,2.8,0.31),V(x+s*2.5,1.4,24),pine)
+        end
+    end
+    for _, x in ipairs({-47,-31,-5,6,17,45,52}) do
+        for j=1,7 do
+            local p = V(x+j%4*0.71,0,34+math.sin(j+x)*1.9)
+            ball(m,"Clover",V(0.62,0.39,0.65),p+V(0,0.17,0),"8EB771")
+            ball(m,"Daisy",V(0.39,0.28,0.42),p+V(0,0.41,0),j%2==1 and cream or gold)
+        end
+    end
+end
+
 function World.build()
     local lighting = game:GetService("Lighting")
     lighting.ClockTime = 14
@@ -1057,6 +1112,7 @@ function World.build()
             i%3 == 0 and "BDECE4" or "71D8D8")
     end
     for i,x in ipairs({-46,-25,25,46}) do townHouse(world,x,-39,i) end
+    countryside(world)
     farm(world)
     part(world,"Meadow",V(128,4,25),V(0,-2,60.5),"BEDB90",nil,true)
     local door = cottage(world)
@@ -1210,6 +1266,18 @@ function Actors.duck(parent, uid, small)
         elseif crown.Parent then crown.Parent = nil end
         self.beak = face*CF(0,-0.29*scale,-1.62*scale)
     end
+    function self:ride(frame,role,angle,pedal)
+        if role=="steer" then
+            for s,wing in pairs(wings) do
+                wing.CFrame = frame*CF(-1.06+s*0.72,2.51+s*angle*0.44,-0.69)*rot(0,s*0.2,-s*0.52)
+            end
+        else
+            for s,leg in pairs(feet) do
+                local push = pedal==s and 0.31 or 0
+                leg.CFrame = frame*CF(1.06+s*0.39,1.58-push*0.35,-1.01-push)*rot(0.34-push,0,0)
+            end
+        end
+    end
     function self:destroy()
         crown:Destroy()
         m:Destroy()
@@ -1293,7 +1361,7 @@ return Actors
             <string name="Name">Car</string>
             <ProtectedString name="Source">local Shared = game:GetService("ReplicatedStorage").DuckShared
 local G, S = require(Shared:WaitForChild("Getaway")),require(Shared:WaitForChild("Shapes"))
-local A = require(script.Parent.Actors)
+local A = require(script.Parent:WaitForChild("Actors"))
 local V, CF, rot = Vector3.new, CFrame.new, CFrame.Angles
 local part, ball, model = S.part, S.ball, S.model
 local mint, dark, chrome, seat = "66BFAC", "263847", "FAF2D6", "AC5F47"
@@ -1308,7 +1376,7 @@ end
 
 function Car.new(parent)
     local m = model(parent,"Mint convertible")
-    local self = setmetatable({model=m,pos=G.start,angle=0,pads={},gates={}},Car)
+    local self = setmetatable({model=m,pos=G.start,angle=0,pads={},gates={},lights={},tyres={}},Car)
     local base = part(m,"Chassis",V(5.6,0.92,8.4),V(0,0.94,0),mint)
     part(m,"Footwell",V(4.95,0.15,4.4),V(0,1.42,0.3),dark)
     part(m,"Bonnet",V(5.65,0.88,2.55),V(0,1.78,-2.94),mint)
@@ -1322,14 +1390,24 @@ function Car.new(parent)
         part(m,"Door",V(0.34,0.75,4.5),V(s*2.65,1.76,0.5),mint)
         part(m,"Seat",V(2.17,1.56,0.44),V(1.15*s,2.1,1.48),seat)
         ball(m,"Headlight",V(0.94,0.91,0.57),V(1.99*s,1.75,-4.18),"FFE39B")
-        ball(m,"Tail light",V(0.86,0.64,0.46),V(1.99*s,1.75,4.18),"DB4F56")
+        self.lights[s] = ball(m,"Tail light",V(0.86,0.64,0.46),V(1.99*s,1.75,4.18),"DB4F56")
         for _,z in ipairs({-2.58,2.58}) do
-            part(m,"Tyre",V(0.76,1.95,1.95),V(s*2.68,1,z),dark,Enum.PartType.Cylinder)
-            part(m,"Hubcap",V(0.8,1.16,1.16),V(s*2.71,1,z),chrome,Enum.PartType.Cylinder)
-            part(m,"Axle",V(0.82,0.61,0.61),V(s*2.75,1,z),mint,Enum.PartType.Cylinder)
+            local tyre = model(parent,"Wheel")
+            table.insert(self.tyres,{model=tyre,side=s,z=z})
+            part(tyre,"Tyre",V(0.76,1.95,1.95),V(0,0,0),dark,Enum.PartType.Cylinder)
+            part(tyre,"Hubcap",V(0.8,1.16,1.16),V(s*0.03,0,0),chrome,Enum.PartType.Cylinder)
+            part(tyre,"Axle",V(0.82,0.61,0.61),V(s*0.07,0,0),mint,Enum.PartType.Cylinder)
+            tyre.WorldPivot = CF()
         end
     end
-    part(m,"Wheel",V(0.16,1.15,1.15),CF(-1.06,2.49,-1.42)*rot(0.5,math.pi/2,0),dark,Enum.PartType.Cylinder)
+    self.wheel = model(parent,"Steering wheel")
+    for i=1,12 do
+        part(self.wheel,"Rim",V(0.35,0.11,0.14),rot(0,0,i*math.pi/6)*CF(0,0.54,0),dark)
+    end
+    part(self.wheel,"Spoke",V(1.11,0.12,0.11),V(0,0,0),dark)
+    part(self.wheel,"Spoke",V(0.12,0.53,0.11),V(0,-0.26,0),dark)
+    ball(self.wheel,"Horn",V(0.3,0.3,0.22),V(0,0,0),chrome)
+    self.wheel.WorldPivot = CF()
     S.sign(m,"DUCK  02",V(2.1,0.73,0.19),CF(0,1.58,4.25),chrome,dark)
     self.sign = A.tag(base,"",4.04,chrome,29)
     self.key = A.loot(parent,"key")
@@ -1347,11 +1425,19 @@ function Car:draw(state,now,dt)
     self.angle = self.angle+(state.angle-self.angle)*alpha
     self.frame = G.frame(self.pos,self.angle)
     self.model:PivotTo(self.frame)
+    self.wheel:PivotTo(self.frame*CF(-1.06,2.51,-1.41)*rot(-0.38,0,self.angle*2))
+    for _,tyre in ipairs(self.tyres) do
+        local yaw = tyre.z&lt;0 and self.angle*0.59 or 0
+        tyre.model:PivotTo(self.frame*CF(2.68*tyre.side,1,tyre.z)*rot(0,yaw,0))
+    end
+    for _,light in pairs(self.lights) do
+        light.Material = state.pedal==-1 and Enum.Material.Neon or Enum.Material.SmoothPlastic
+    end
     if state.keys then
         self.key.Parent = nil
     else
         self.key.Parent = self.parent
-        self.key:PivotTo(CF(G.key+V(0,2.63,0))*rot(0,now,0.2))
+        self.key:PivotTo(CF(G.key+V(0,2.63,0))*rot(0,now%(2*math.pi),0.2))
         self.keyText.Text = state.open and "Car keys" or ""
     end
     for i,tag in ipairs(self.pads) do
@@ -1474,7 +1560,12 @@ function Guide.route(state, index, pos, held)
     if job.id=="drive" then
         if not state.coop then return nil,"Bring a friend to unlock the getaway." end
         if held then return nil,"Drop your loot before the getaway." end
+        if state.open and pos.Z&lt;38 and (pos.X&lt;22 or pos.X&gt;40 or pos.Z&lt;26) then
+            return G.front,"Head around to the cottage door on the road side."
+        end
+        if state.keys and pos.Z&lt;38 then return G.front,"Take the keys out through the front door." end
         if state.keys then return state.car,"Use the car to board. The first duck steers, the second works the pedals." end
+        if state.open and pos.Z&gt;39 then return G.front,"Head through the green doorway to steal the keys." end
         if state.open then return G.key,"The door is open! Grab the car keys from the table." end
         local pad = Q.distance(pos,G.pads[1])&lt;Q.distance(pos,G.pads[2]) and 1 or 2
         if state.padA and not G.close(pos,G.pads[1],2.25) then pad=2 end
@@ -1595,7 +1686,10 @@ function Hud.new(send)
     local caption = text(sheet,"FLOCK CHECKLIST",px(14,7),px(165,24),13,green)
     caption.TextXAlignment = Enum.TextXAlignment.Left
     self.toggleHint = text(sheet,"T   hide",px(190,7),px(98,24),13,ink,nil,true)
-    local function toggle() sheet.Visible = not sheet.Visible end
+    local function toggle()
+        sheet.Visible = not sheet.Visible
+        if self.guide then self.guide.Visible = not (gui.AbsoluteSize.X&lt;590 and sheet.Visible) end
+    end
     header.Activated:Connect(toggle)
     self.toggleHint.Activated:Connect(toggle)
     for i, job in ipairs(Q.jobs) do
@@ -1606,12 +1700,13 @@ function Hud.new(send)
                 self.index = i
                 self:refresh()
                 self.expires = 0
-                if self.compact then sheet.Visible = false end
+                if self.compact then sheet.Visible = false self.guide.Visible = true end
             end
         end)
         self.rows[i] = row
     end
     local guide,gScale = scaled(gui,455,76,Vector2.new(0.5,0),UDim2.new(0.5,0,0,10))
+    self.guide = guide
     local card = box(guide,"TextButton",px(0,0),px(455,76),ink)
     card.Text = ""
     self.mission = text(card,"Buttercup Brook",px(10,4),px(435,25),17,gold)
@@ -1637,6 +1732,7 @@ function Hud.new(send)
         local compact = size.X&lt;940 or size.Y&lt;535 or Input.TouchEnabled
         if self.compact~=compact then sheet.Visible = not compact end
         self.compact = compact
+        guide.Visible = not (size.X&lt;590 and sheet.Visible)
         local ps = math.clamp(math.min(size.X/925,(size.Y-20)/418),0.64,1)
         pScale.Scale = ps
         if compact and size.X&lt;590 then
@@ -1705,7 +1801,8 @@ function Hud:update(state)
     self.controls:setRole(G.role(state,Players.LocalPlayer.UserId))
     self.buttons[4].Visible = not self.controls.role
     self.state = state
-    if state.done[Q.jobs[self.index].id] or Q.ready(state) then
+    if state.done[Q.jobs[self.index].id] or Q.ready(state)
+        or (self.index==#Q.jobs and old and not old.coop and state.coop) then
         self.index = Guide.next(state,self.index)
     end
     self:refresh()
@@ -1777,7 +1874,7 @@ channel.OnClientEvent:Connect(function(kind, a, b, c)
         scene:update(a)
         hud:update(a)
     elseif kind=="car" and scene.state then
-        scene.state.car, scene.state.angle = a,b
+        scene.state.car, scene.state.angle, scene.state.pedal = a,b,c
     elseif kind=="keeper" then
         scene.goal, scene.target, scene.distracted = a, b, c
     elseif kind=="effect" then
@@ -1881,6 +1978,12 @@ function Scene.new()
     local self = setmetatable({root=root, cats={}, wheels={}, walks={}, loot={}, flock={}, gates={},
         ducks={}, butcherPos=Q.patrol[1], goal=Q.patrol[1], distracted=0, facing=rot(0,math.pi,0)},Scene)
     self.car = Car.new(root)
+    self.confetti = {}
+    local colors = {"FFB049","FE788D","7FDAD2","AA98D6","FAEABE"}
+    for i=1,42 do
+        local bit = part(nil,"Confetti",V(0.16,0.4,0.08),V(0,0,0),colors[1+i%5])
+        self.confetti[i]=bit
+    end
     self.butcher, self.name = A.butcher(root)
     for i, pos in ipairs(Q.cats) do
         local m, tag = A.cat(root,pos,i)
@@ -1973,6 +2076,7 @@ function Scene:player(player, root, now, dt)
     local seat = G.role(self.state,uid)
     if seat and self.car.frame then base,speed = self.car.frame*G.seat(seat),0 end
     duck:draw(base,speed,now,dt,not seat and math.abs(vel.Y)&gt;3,self.state.finished ~= nil)
+    if seat then duck:ride(self.car.frame,seat,self.car.angle,self.state.pedal) end
     duck.caption.Text = duck.quack &gt; now and "QUACK!" or ((duck.poo or 0)&gt;now and "Plop!" or
         (player == game:GetService("Players").LocalPlayer and "" or player.DisplayName))
 end
@@ -1989,7 +2093,7 @@ function Scene:draw(now, dt, pos, waypoint)
     self.butcher:PivotTo(CF(self.butcherPos+V(0,0.09*math.abs(math.sin(now*11)),0))*self.facing*rot(0,0,roll))
     self.name.Text = dazed and "?!?" or (self.target and "Oi! Come back!" or "Butcher")
     for i,w in ipairs(self.wheels) do
-        local spin = state.wheels[tostring(i)] and now*5 or 0.35
+        local spin = state.wheels[tostring(i)] and (now*5)%(math.pi*2) or 0.35
         w.model:PivotTo(CF(w.pos)*rot(0,0,spin))
     end
     for i,c in ipairs(self.cats) do
@@ -2020,9 +2124,20 @@ function Scene:draw(now, dt, pos, waypoint)
         local x = (i-2)*(2.6+t*1.3)+math.sin(now*2+i)*t*0.49
         local z = -27.7+61.7*t+(safe and math.sin(now+i)*1.35 or 0)
         local y = t==0 and 0.2 or (math.abs(z)&lt;8 and -0.22 or 0.08)
-        local yaw = math.pi+(safe and now*0.62+i or math.sin(now*3+i)*0.15)
+        local yaw = math.pi+(safe and (now*0.62+i)%(math.pi*2) or math.sin(now*3+i)*0.15)
         duck:draw(CF(x,y,z)*rot(0,yaw,0),safe and 2 or (t&gt;0 and 10 or 0),now,dt,false,false)
         duck.caption.Text = i==2 and (t&gt;0 and t&lt;1 and "Free!" or "") or ""
+    end
+    if state.finished and pos then
+        for i,bit in ipairs(self.confetti) do
+            local t = (now-state.finished+i*0.31)%2.2
+            local a = i*2.4+t*0.6
+            local r = 1+(i%9)*0.81
+            bit.Parent = self.root
+            bit.CFrame = CF(pos+V(math.cos(a)*r,10-t*5.5,math.sin(a)*r))*rot(t*5,a,t*8)
+        end
+    elseif self.confetti[1].Parent then
+        for _,bit in ipairs(self.confetti) do bit.Parent=nil end
     end
     if pos and waypoint and Q.distance(pos,waypoint)&gt;4 then
         local dest = V(waypoint.X,pos.Y-1.08,waypoint.Z)

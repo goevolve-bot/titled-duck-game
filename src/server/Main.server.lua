@@ -17,6 +17,12 @@ local lastInput, lastSync, connected, seated = {}, {}, {}, {}
 
 local function spawn(player, character)
     round:leave(player.UserId)
+    if not character:GetAttribute("DuckRig") then
+        task.defer(function()
+            if player.Parent and player.Character==character then player:LoadCharacterAsync() end
+        end)
+        return
+    end
     local h = character:WaitForChild("Humanoid",10)
     local root = character:WaitForChild("HumanoidRootPart",10)
     if not h or not root or player.Character ~= character then return end
@@ -95,11 +101,16 @@ RunService.Heartbeat:Connect(function(dt)
     if elapsed < 0.05 then return end
     local now = clock()
     local positions, byId = {}, {}
-    if round.state.restart and now >= round.state.restart then
+    local restarting = round.state.restart and now >= round.state.restart
+    if restarting then
         round = Round.new(now)
     end
     for _, player in ipairs(Players:GetPlayers()) do
         local p, h = locate(player)
+        if p and restarting and p.X>21 and p.X<41 and p.Z>25 and p.Z<39 then
+            player.Character:PivotTo(CFrame.new(Q.spawn+Vector3.new(0,2,0)))
+            p=Q.spawn
+        end
         if p then
             local uid = player.UserId
             positions[uid], byId[uid] = p, player
@@ -108,7 +119,7 @@ RunService.Heartbeat:Connect(function(dt)
             if h.WalkSpeed ~= speed then h.WalkSpeed = speed end
         end
     end
-    local caught = round:step(positions,now,math.min(elapsed,0.2))
+    local caught = round:step(positions,now,math.min(elapsed,0.2),#Players:GetPlayers())
     elapsed = 0
     if caught then channel:FireClient(byId[caught],"notice","Caught! Your loot went back to the stall.") end
     local state = round.state
@@ -139,7 +150,7 @@ RunService.Heartbeat:Connect(function(dt)
         local k = round.keeper
         channel:FireAllClients("keeper",k.pos,k.target,k.distractedUntil)
         if state.steer and state.pedals then
-            channel:FireAllClients("car",state.car,state.angle,round.drive.speed)
+            channel:FireAllClients("car",state.car,state.angle,round.drive.pedals)
         end
     end
 end)

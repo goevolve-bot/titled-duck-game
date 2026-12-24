@@ -145,9 +145,9 @@ function Round:act(uid, pos, action, now)
 end
 
 -- The butcher sticks to the unobstructed lane between the stalls and the water.
-function Round:step(positions, now, dt)
+function Round:step(positions, now, dt, connected)
     local state, k = self.state, self.keeper
-    local changed, result = self.drive:step(positions,now,dt)
+    local changed, result = self.drive:step(positions,now,dt,connected)
     if changed then self.dirty = true end
     if result=="won" then self:finish("drive",now) end
     if result=="miss" then state.missed = now end

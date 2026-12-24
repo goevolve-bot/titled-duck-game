@@ -7,7 +7,7 @@ local Q = {
     titles = {"Unlicensed Duck", "Local Nuisance", "Baron of Bother", "Count of Crumbs",
         "Duke of Drizzle", "Knight of the Pond", "Prince of Pranks", "Duchess of Drift", "Monarch of Buttercup"},
     jobs = {
-        {id = "rescue", label = "Free the ducks from the barn", hint = "Bring the brass key or distract the butcher and peck the latch three times."},
+        {id = "rescue", label = "Free the ducks from the barn", hint = "Take the key beside the bakery, or distract the butcher and peck the latch three times."},
         {id = "mess", label = "Poo on three sidewalks", hint = "Poo on the blue paving by the bakery, postbox and fountain."},
         {id = "cats", label = "Wake the three village cats", hint = "Quack beside each sleeping cat. Look for Zzz."},
         {id = "mail", label = "Post a vegetable", hint = "Grab a carrot or a beet and take it to the red postbox."},

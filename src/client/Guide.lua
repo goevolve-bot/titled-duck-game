@@ -31,7 +31,12 @@ function Guide.route(state, index, pos, held)
     if job.id=="drive" then
         if not state.coop then return nil,"Bring a friend to unlock the getaway." end
         if held then return nil,"Drop your loot before the getaway." end
+        if state.open and pos.Z<38 and (pos.X<22 or pos.X>40 or pos.Z<26) then
+            return G.front,"Head around to the cottage door on the road side."
+        end
+        if state.keys and pos.Z<38 then return G.front,"Take the keys out through the front door." end
         if state.keys then return state.car,"Use the car to board. The first duck steers, the second works the pedals." end
+        if state.open and pos.Z>39 then return G.front,"Head through the green doorway to steal the keys." end
         if state.open then return G.key,"The door is open! Grab the car keys from the table." end
         local pad = Q.distance(pos,G.pads[1])<Q.distance(pos,G.pads[2]) and 1 or 2
         if state.padA and not G.close(pos,G.pads[1],2.25) then pad=2 end

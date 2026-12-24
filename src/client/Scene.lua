@@ -48,6 +48,12 @@ function Scene.new()
     local self = setmetatable({root=root, cats={}, wheels={}, walks={}, loot={}, flock={}, gates={},
         ducks={}, butcherPos=Q.patrol[1], goal=Q.patrol[1], distracted=0, facing=rot(0,math.pi,0)},Scene)
     self.car = Car.new(root)
+    self.confetti = {}
+    local colors = {"FFB049","FE788D","7FDAD2","AA98D6","FAEABE"}
+    for i=1,42 do
+        local bit = part(nil,"Confetti",V(0.16,0.4,0.08),V(0,0,0),colors[1+i%5])
+        self.confetti[i]=bit
+    end
     self.butcher, self.name = A.butcher(root)
     for i, pos in ipairs(Q.cats) do
         local m, tag = A.cat(root,pos,i)
@@ -140,6 +146,7 @@ function Scene:player(player, root, now, dt)
     local seat = G.role(self.state,uid)
     if seat and self.car.frame then base,speed = self.car.frame*G.seat(seat),0 end
     duck:draw(base,speed,now,dt,not seat and math.abs(vel.Y)>3,self.state.finished ~= nil)
+    if seat then duck:ride(self.car.frame,seat,self.car.angle,self.state.pedal) end
     duck.caption.Text = duck.quack > now and "QUACK!" or ((duck.poo or 0)>now and "Plop!" or
         (player == game:GetService("Players").LocalPlayer and "" or player.DisplayName))
 end
@@ -156,7 +163,7 @@ function Scene:draw(now, dt, pos, waypoint)
     self.butcher:PivotTo(CF(self.butcherPos+V(0,0.09*math.abs(math.sin(now*11)),0))*self.facing*rot(0,0,roll))
     self.name.Text = dazed and "?!?" or (self.target and "Oi! Come back!" or "Butcher")
     for i,w in ipairs(self.wheels) do
-        local spin = state.wheels[tostring(i)] and now*5 or 0.35
+        local spin = state.wheels[tostring(i)] and (now*5)%(math.pi*2) or 0.35
         w.model:PivotTo(CF(w.pos)*rot(0,0,spin))
     end
     for i,c in ipairs(self.cats) do
@@ -187,9 +194,20 @@ function Scene:draw(now, dt, pos, waypoint)
         local x = (i-2)*(2.6+t*1.3)+math.sin(now*2+i)*t*0.49
         local z = -27.7+61.7*t+(safe and math.sin(now+i)*1.35 or 0)
         local y = t==0 and 0.2 or (math.abs(z)<8 and -0.22 or 0.08)
-        local yaw = math.pi+(safe and now*0.62+i or math.sin(now*3+i)*0.15)
+        local yaw = math.pi+(safe and (now*0.62+i)%(math.pi*2) or math.sin(now*3+i)*0.15)
         duck:draw(CF(x,y,z)*rot(0,yaw,0),safe and 2 or (t>0 and 10 or 0),now,dt,false,false)
         duck.caption.Text = i==2 and (t>0 and t<1 and "Free!" or "") or ""
+    end
+    if state.finished and pos then
+        for i,bit in ipairs(self.confetti) do
+            local t = (now-state.finished+i*0.31)%2.2
+            local a = i*2.4+t*0.6
+            local r = 1+(i%9)*0.81
+            bit.Parent = self.root
+            bit.CFrame = CF(pos+V(math.cos(a)*r,10-t*5.5,math.sin(a)*r))*rot(t*5,a,t*8)
+        end
+    elseif self.confetti[1].Parent then
+        for _,bit in ipairs(self.confetti) do bit.Parent=nil end
     end
     if pos and waypoint and Q.distance(pos,waypoint)>4 then
         local dest = V(waypoint.X,pos.Y-1.08,waypoint.Z)
