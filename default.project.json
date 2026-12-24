@@ -1,0 +1,25 @@
+{
+  "name": "Titled Duck Game",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": { "StreamingEnabled": false }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "DuckShared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "DuckServer": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "DuckClient": { "$path": "src/client" }
+      }
+    }
+  }
+}
