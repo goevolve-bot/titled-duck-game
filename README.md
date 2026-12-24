@@ -12,24 +12,32 @@ A flock of ducks has arrived in Buttercup Brook. Rescue three ducklings from the
 2. Open the local place in Roblox Studio. The map is built at runtime, so the editor starts empty.
 3. Press **Play** to spawn as a duck. For the getaway, start a **Server & Clients** test with two players. Both clients need to be in the same server.
 
-Select a checklist row to point the yellow arrow at a destination. Click the title to show or hide the list. The hint panel cycles through unfinished tasks. Everyone on the server shares the checklist, titles and finale. One duck can finish all seven solo objectives. A second player adds an eighth objective, the getaway.
+Select a checklist row to point the yellow arrow at a destination. Click the title to show or hide the list. The hint panel cycles through unfinished tasks. Everyone on the server shares the checklist, titles and finale. One duck can finish all 11 solo objectives. A second player adds a twelfth objective, the getaway.
 
 ## Controls
 
-| Action | Keyboard | Gamepad |
+| Action | Keyboard | Xbox controller |
 | --- | --- | --- |
 | Waddle or swim | WASD | Left stick |
 | Hop | Space | A |
-| Grab, drop, deliver, peck, board or exit | E | X |
+| Use, steal, throw, stash, roll, board or exit | E | X |
 | Quack | Q | B |
 | Dash | F | RB |
 | Poo | P | Y |
-| Next objective | R | LB |
-| Show or hide checklist | T | Select the title on screen |
-| Steering duck | Hold A or D | Hold B or RB |
-| Pedal duck | Hold W or S | Hold B or RB |
+| Next objective | R | D-pad right or LB |
+| Previous objective | Click a row | D-pad left |
+| Show or hide checklist | T | D-pad up |
+| Steering duck | Hold A or D | Left stick left or right |
+| Pedal duck | Hold W or S | RT for gas, LT for brake and reverse |
 
 Touch players use Roblox movement and the on-screen action buttons. In the car, hold the two buttons for your seat. Release to centre the wheel or coast.
+
+## Pear Store and Buttercup Market
+
+- **Dunk the Pear One** — Find the mint storefront with the pear logo between the greengrocer and the barn. Step inside and use the phone on the centre display. Escape to either riverbank or either footbridge. The action changes to **Throw**. Press X or E to toss the phone. The whole flock earns credit when it hits the water. On dry land you can drop it for a teammate.
+- **Make the milk bottle smash** — Follow Daisy between the dairy and the bakery. Wait for her to pick up a glass bottle and show **Quack now!**. Get close and press B or Q. If you miss, she makes another delivery every 12 seconds.
+- **Steal fruit and veg** — Carry one apple or berry and one carrot, beet or cabbage to the picnic basket by the west bridge. Pip chases the duck with the produce. A partner without produce can quack nearby to draw him away. Playing solo? Dash across the water before he catches up. Stashing an item replenishes its market display.
+- **Bowl over the tins** — Push the big pumpkin by the orchard stall with X or E, or dash into it. Watch it roll down the promenade and knock over six tins.
 
 ## The getaway
 
@@ -45,11 +53,11 @@ Touch players use Roblox movement and the on-screen action buttons. In the car, 
 - **Sidewalks** — Leave a little surprise on each blue patch by the bakery, postbox and fountain. The butcher pauses for four seconds if he steps in one.
 - **Village cats** — Quack near all three sleeping cats.
 - **Special delivery** — Post a carrot or a beet in the red postbox.
-- **Pink fountain** — Bring a berry or a beet to the basin. The beet can only be used once.
+- **Pink fountain** — Bring a berry or a beet to the basin. The beet can go in the fountain or the postbox once per round.
 - **Pinwheels** — Dash past both windmills on the near bank.
 - **Coronation** — Quack on the gold platform near the barn once the other objectives are complete. The flock wears crowns for 24 seconds before the village resets.
 
-The butcher patrols the market bank and confiscates stolen goods on contact. Escape through the shallow brook or distract him. Unclaimed drops return to the stall after 18 seconds. Round progress lasts for this server session.
+The butcher patrols the market bank and confiscates the brass key or the Pear One on contact. Pip handles stolen produce. Escape through the shallow brook or distract him. Unclaimed drops return to the stall after 18 seconds. Round progress lasts for this server session.
 
 ## Audio
 
@@ -71,11 +79,12 @@ python3 tools/build.py --check
 lua tests/round.lua
 ```
 
-The last command uses Lua 5.3+ or `texlua`. It exercises the production round, guidance and driving modules with a small vector stand-in. The build check round-trips the XML and compares every embedded script with its source. Keep source and place changes together.
+The last command uses Lua 5.3+ or `texlua`. It exercises the production round, guidance, seller, driving and controller modules with a small vector stand-in. The build check round-trips the XML and compares every embedded script with its source. Keep source and place changes together.
 
 ### Studio playtest checklist
 
 - Run a solo round. Check the camera at the barn, a swim across the brook, both ingredient choices and a coronation.
 - Use two clients to try both barn solutions, steal the cottage keys, swap seats, miss a gate and drive through all three.
 - Reset a character while holding loot, then disconnect one client mid-drive. Check the item returns, the car stops and the remaining player can finish alone.
-- Try a phone-sized viewport and a gamepad. Check that held steering and pedal buttons release when the input ends.
+- Try the milk scare before and during a delivery. Have a friend distract Pip, deliver both picnic categories and knock over the tins. Check that a dropped Pear One can change hands and that the score only updates at splashdown.
+- With an Xbox controller, cycle the checklist with the D-pad, press X to steal and throw, B to quack, RB to dash and Y to poo. Check that the steering duck can use the left stick while the other duck uses RT and LT. Test a phone-sized viewport and release each held control.

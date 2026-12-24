@@ -119,8 +119,9 @@ RunService.Heartbeat:Connect(function(dt)
             if h.WalkSpeed ~= speed then h.WalkSpeed = speed end
         end
     end
-    local caught = round:step(positions,now,math.min(elapsed,0.2),#Players:GetPlayers())
+    local caught, shopper = round:step(positions,now,math.min(elapsed,0.2),#Players:GetPlayers())
     elapsed = 0
+    if shopper then channel:FireClient(byId[shopper],"notice","The seller took it back! Try a dash or a decoy.") end
     if caught then channel:FireClient(byId[caught],"notice","Caught! Your loot went back to the stall.") end
     local state = round.state
     local frame = G.frame(state.car,state.angle)
@@ -149,6 +150,8 @@ RunService.Heartbeat:Connect(function(dt)
         packetTime = now + 0.1
         local k = round.keeper
         channel:FireAllClients("keeper",k.pos,k.target,k.distractedUntil)
+        local seller = round.seller
+        channel:FireAllClients("seller",seller.pos,seller.target,seller.distractedUntil)
         if state.steer and state.pedals then
             channel:FireAllClients("car",state.car,state.angle,round.drive.pedals)
         end

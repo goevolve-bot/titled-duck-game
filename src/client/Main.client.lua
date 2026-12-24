@@ -18,6 +18,8 @@ channel.OnClientEvent:Connect(function(kind, a, b, c)
         hud:update(a)
     elseif kind=="car" and scene.state then
         scene.state.car, scene.state.angle, scene.state.pedal = a,b,c
+    elseif kind=="seller" then
+        scene.market.goal, scene.market.target, scene.market.distracted = a,b,c
     elseif kind=="keeper" then
         scene.goal, scene.target, scene.distracted = a, b, c
     elseif kind=="effect" then

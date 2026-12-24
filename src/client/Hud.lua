@@ -13,6 +13,7 @@ local px = UDim2.fromOffset
 local function box(parent, class, pos, size, bg, radius)
     local ui = Instance.new(class)
     ui.BorderSizePixel = 0
+    ui.Selectable = false
     ui.Position, ui.Size = pos, size
     if bg then
         ui.BackgroundColor3 = color(bg)
@@ -52,14 +53,15 @@ function Hud.new(send)
     gui.Name, gui.ResetOnSpawn, gui.DisplayOrder = "TitledDuckGame",false,5
     gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
     self.gui = gui
-    local panel, pScale = scaled(gui,302,418,Vector2.new(0,0),px(13,10))
+    local panelHeight = 114 + #Q.jobs*38
+    local panel, pScale = scaled(gui,302,panelHeight,Vector2.new(0,0),px(13,10))
     local header = text(panel,"",px(0,0),px(302,68),17,paper,ink,true)
     local brand = text(header,"Titled Duck Game",px(14,6),px(206,28),23,paper)
     brand.Font,brand.TextXAlignment = Enum.Font.FredokaOne,Enum.TextXAlignment.Left
     self.title = text(header,"Unlicensed Duck",px(15,34),px(210,24),15,gold)
     self.title.TextXAlignment = Enum.TextXAlignment.Left
     self.score = text(header,"",px(222,12),px(68,44),19,ink,gold)
-    local sheet = box(panel,"Frame",px(0,74),px(302,343),paper)
+    local sheet = box(panel,"Frame",px(0,74),px(302,panelHeight-75),paper)
     self.sheet = sheet
     local caption = text(sheet,"FLOCK CHECKLIST",px(14,7),px(165,24),13,green)
     caption.TextXAlignment = Enum.TextXAlignment.Left
@@ -90,13 +92,13 @@ function Hud.new(send)
     self.mission = text(card,"Buttercup Brook",px(10,4),px(435,25),17,gold)
     self.hint = text(card,"Follow the yellow arrow.",px(14,29),px(427,43),15,paper)
     self.hint.TextWrapped = true
-    local function cycle()
+    local function cycle(direction)
         if not self.state then return end
-        self.index = Guide.next(self.state,self.index)
+        self.index = Guide.next(self.state,self.index,direction)
         self:refresh()
         self.expires = 0
     end
-    card.Activated:Connect(cycle)
+    card.Activated:Connect(function() cycle(1) end)
     local bar,bScale = scaled(gui,504,64,Vector2.new(0.5,1),UDim2.new(0.5,0,1,-14))
     for i,k in ipairs(keys) do
         local btn = text(bar,k[2],px(126*(i-1),0),px(119,57),17,ink,i==1 and gold or paper,true)
@@ -111,7 +113,7 @@ function Hud.new(send)
         if self.compact~=compact then sheet.Visible = not compact end
         self.compact = compact
         guide.Visible = not (size.X<590 and sheet.Visible)
-        local ps = math.clamp(math.min(size.X/925,(size.Y-20)/418),0.64,1)
+        local ps = math.clamp(math.min(size.X/925,(size.Y-20)/panelHeight),0.48,1)
         pScale.Scale = ps
         if compact and size.X<590 then
             gScale.Scale = math.clamp((size.X-24)/455,0.54,0.9)
@@ -138,8 +140,10 @@ function Hud.new(send)
     Input.InputBegan:Connect(function(input,handled)
         if handled then return end
         local key = input.KeyCode
-        if key==Enum.KeyCode.T then toggle() end
-        if key==Enum.KeyCode.R or key==Enum.KeyCode.ButtonL1 then cycle() end
+        if key==Enum.KeyCode.T or key==Enum.KeyCode.DPadUp then toggle() end
+        if key==Enum.KeyCode.DPadLeft then cycle(-1) end
+        if key==Enum.KeyCode.DPadRight then cycle(1) end
+        if key==Enum.KeyCode.R or key==Enum.KeyCode.ButtonL1 then cycle(1) end
         for _,k in ipairs(keys) do
             if (key==k[5] or key==k[6]) and (not self.controls.role or k[1]=="use") then send(k[1]) end
         end
@@ -169,7 +173,8 @@ function Hud:update(state)
     local old = self.state
     if not old or old.started~=state.started then
         self.index, self.ready = 1, {}
-        self:notice("Welcome to Buttercup Brook! Pick a prank or follow the yellow arrow.",4)
+        self:notice(Input.GamepadEnabled and "D-pad left/right picks a prank. D-pad up toggles the checklist." or
+            "Welcome to Buttercup Brook! Pick a prank or follow the yellow arrow.",4)
     elseif state.score>old.score then
         self:notice("New title earned!  "..Q.titles[state.finished and #Q.titles or state.score+1])
     end
@@ -179,6 +184,12 @@ function Hud:update(state)
     self.controls:setRole(G.role(state,Players.LocalPlayer.UserId))
     self.buttons[4].Visible = not self.controls.role
     self.state = state
+    if state.items.phone.owner==Players.LocalPlayer.UserId and
+        (not old or old.items.phone.owner~=Players.LocalPlayer.UserId) then
+        for i,job in ipairs(Q.jobs) do
+            if job.id=="pear" then self.index=i break end
+        end
+    end
     if state.done[Q.jobs[self.index].id] or Q.ready(state)
         or (self.index==#Q.jobs and old and not old.coop and state.coop) then
         self.index = Guide.next(state,self.index)
@@ -189,9 +200,10 @@ end
 function Hud:tick(now, pos)
     local state = self.state
     local held = Q.holding(state,Players.LocalPlayer.UserId)
-    local point,hint = Guide.route(state,self.index,pos,held)
+    local point,hint = Guide.route(state,self.index,pos,held,now)
     local verb = Guide.verb(state,pos,held)
     local pad = Input:GetLastInputType()==Enum.UserInputType.Gamepad1
+    self.toggleHint.Text = pad and "D-pad ↑" or (Input.TouchEnabled and "Hide" or "T   hide")
     for i,k in ipairs(keys) do
         local left = (self.ready[k[1]] or 0)-now
         local name = i==1 and verb or k[2]
@@ -209,17 +221,19 @@ function Hud:tick(now, pos)
         elseif now<self.expires and state.missed and now-state.missed<2.4 then
             self.hint.Text = self.message
         else
-            self.hint.Text = driver and "Hold Left or Right to line up with the striped gates." or
+            self.hint.Text = driver and (pad and "Steer with the left stick. Line up with the striped gates." or
+                "Hold Left or Right to line up with the striped gates.") or
                 "Hold Gas to go. Brake before turns. Keep braking to reverse."
         end
         return nil
     end
     local title = Q.jobs[self.index].label
+    if pad and not held then title=title.."    ‹ D-pad ›" end
     if state.finished then
         title = "Long live the flock!"
         hint = "New round in "..math.max(0,math.ceil(state.restart-now)).." seconds"
     else
-        if held then title = title.."   /   "..Q.items[held].label end
+        if held and held~="phone" then title = title.."   /   "..Q.items[held].label end
         if now < self.expires then hint = self.message end
     end
     self.mission.Text, self.hint.Text = title,hint

@@ -152,9 +152,9 @@ local function farm(parent)
         part(m,"Trim",V(0.5,8.75,0.45),V(s*5,4.375,-25.9),cream)
         part(m,"Roof",V(12,0.72,16.8),CF(s*5.15,11,-33.6)*rot(0,0,-s*0.48),roof)
         beam(m,"Fascia",V(s*10.4,8.25,-25.2),V(0,13.7,-25.2),0.48,cream)
-        for i=1,3 do
-            disc(m,"Hay",3,1.3,V(s*(9.5+i*2.76),0.65,-29+i), "EFC379",true)
-        end
+    end
+    for i=1,3 do
+        disc(m,"Hay",3,1.3,V(9.5+i*2.76,0.65,-29+i),"EFC379",true)
     end
     for i=0,5 do
         part(m,"Loft",V(18.2-3.6*i,1,14.8),V(0,8.5+i,-33.6),paint)
@@ -288,6 +288,72 @@ local function countryside(world)
     end
 end
 
+-- The shop has a cutaway roof and an open central doorway for the overhead camera.
+local function pearStore(parent)
+    local m = model(parent,"Pear Store")
+    local white, mint, dark = "FFFDF5","AFE4C5","236051"
+    local x = Q.items.phone.home.X
+    part(m,"Terrazzo",V(16,0.28,11.5),V(x,0,-28),white,nil,true)
+    part(m,"Gallery",V(16,8.5,0.5),V(x,4.25,-33.35),mint,nil,true)
+    part(m,"Cornice",V(16.6,0.48,1.8),V(x,8.5,-33),white)
+    S.sign(m,"PEAR STORE",V(10.2,2.2,0.25),CF(x+1.32,6.58,-33),mint,dark)
+    S.pear(m,CF(x-5.14,6.51,-32.89),1.52,dark)
+    for _,side in ipairs({-1,1}) do
+        local sx = x+side*7.8
+        part(m,"Wall",V(0.4,7,11),V(sx,3.5,-28),white,nil,true)
+        local pane = part(m,"Display glass",V(4.5,5.8,0.18),V(x+side*5.55,3,-22.65),"9CDAEA",nil,true)
+        pane.Transparency = 0.72
+        part(m,"Frame",V(4.7,0.27,0.51),V(x+side*5.55,6,-22.65),dark)
+        part(m,"Frame",V(0.26,6,0.4),V(x+side*3.28,3,-22.65),dark)
+        local p = V(x+side*5.55,0,-26.5)
+        part(m,"Podium",V(3,1.6,3.3),p+V(0,0.9,0),mint,nil,true)
+        part(m,"Display lid",V(3.2,0.18,3.6),p+V(0,1.73,0),white)
+        for i=-1,1 do
+            local b = p+V(i*0.86,2.49,0)
+            part(m,"Box",V(0.78,1.3,0.5),b,white)
+            S.pear(m,CF(b+V(0,0,0.24)),0.44,dark)
+        end
+    end
+    local p = V(x,0,Q.items.phone.home.Z)
+    disc(m,"Display base",3.7,1.37,p+V(0,0.82,0),dark,true)
+    disc(m,"Birch top",4.35,0.29,p+V(0,1.64,0),"F6D6A2")
+    disc(m,"Charging dock",1.7,0.1,p+V(0,1.84,0),white)
+    S.sign(m,"PEAR ONE",V(3.1,0.91,0.17),CF(p+V(0,0.91,1.82)),dark,white)
+end
+
+local function market(parent)
+    local m = model(parent,"Buttercup Market")
+    stall(m,-37,"ROOTS & CO.","7ABB92",{"FFA542","94C95A","9F4563"})
+    stall(m,-51,"ORCHARD","DC8470",{"B74658","98C565","FAD277"})
+    stall(m,37,"BUN BAKERY","D98697",{"EDB079","F9CF91"})
+    stall(m,51,"DAISY DAIRY","83B2D9",{"F7F6EB","CBE5EC"})
+    for i=0,4 do
+        local p = V(46+i*2,1.3,-22.94)
+        disc(m,"Milk",0.72,1.04,p+V(0,0.52,0),"F9FBF8")
+        disc(m,"Neck",0.41,0.46,p+V(0,1.1,0),"F9FBF8")
+        disc(m,"Cap",0.47,0.16,p+V(0,1.4,0),"5580B9")
+    end
+    S.sign(m,"BUTTERCUP MARKET",V(18,2.14,0.52),CF(-43.5,9.54,-28),pine,cream)
+    for _, x in ipairs({-52,-35}) do
+        part(m,"Signpost",V(0.33,9,0.4),V(x,4.5,-28),timber)
+    end
+    local p = Q.stations.picnic.pos
+    for i=-2,2 do
+        for j=-1,1 do
+            part(m,"Picnic blanket",V(1.35,0.05,1.35),p+V(i*1.35,0.08,j*1.35),
+                (i+j)%2==0 and "F6B1A5" or cream)
+        end
+    end
+    part(m,"Basket",V(3.75,1.3,2.4),p+V(0,0.74,0),"CC9153",nil,true)
+    for i=1,3 do
+        part(m,"Wicker",V(3.87,0.14,2.53),p+V(0,0.43*i,0),"F1BD76")
+    end
+    for _,s in ipairs({-1,1}) do
+        part(m,"Handle",V(0.14,1.5,0.22),p+V(1.82*s,2.1,0),timber)
+    end
+    part(m,"Handle",V(3.8,0.15,0.24),p+V(0,2.85,0),timber)
+end
+
 function World.build()
     local lighting = game:GetService("Lighting")
     lighting.ClockTime = 14
@@ -304,7 +370,7 @@ function World.build()
             part(world,"Paver",V(3.75,0.08,1.6),V(i*4,0.014,21*side),"DFBD90")
         end
         for i=1,4 do
-            tree(world,side*57,({-31,-14,14,34})[i],i)
+            tree(world,side*57,({-36,-14,14,34})[i],i)
         end
         bridge(world,side*29)
         for _, z in ipairs({-47,72}) do
@@ -322,16 +388,16 @@ function World.build()
         part(world,"Glint",V(0.7+i%4*0.5,0.06,0.14),V(i*17%120-60,0.14,i*11%15-7),
             i%3 == 0 and "BDECE4" or "71D8D8")
     end
-    for i,x in ipairs({-46,-25,25,46}) do townHouse(world,x,-39,i) end
+    for i,x in ipairs({-46,-25,25,46}) do townHouse(world,x,x==-25 and -41 or -39,i) end
     countryside(world)
     farm(world)
     part(world,"Meadow",V(128,4,25),V(0,-2,60.5),"BEDB90",nil,true)
     local door = cottage(world)
     road(world)
-    stall(world,-37,"ROOTS & CO.","7ABB92",{"FFA542","94C95A","9F4563"})
-    stall(world,37,"BUN BAKERY","D98697",{"EDB079","F9CF91"})
-    flags(world,-52,-14,-30)
-    flags(world,14,52,-30)
+    market(world)
+    pearStore(world)
+    flags(world,-56,-30,-30)
+    flags(world,14,56,-30)
     landmarks(world)
     for i=-2,0 do
         local x = i*24

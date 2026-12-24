@@ -4,6 +4,9 @@ local Guide = {}
 local groups = {cats={"cats",Q.cats}, wind={"wheels",Q.wheels}, mess={"walks",Q.walks}}
 
 function Guide.count(state, id)
+    if id=="picnic" then
+        return "   "..((state.picnic.fruit and 1 or 0)+(state.picnic.veg and 1 or 0)).."/2"
+    end
     local group = groups[id]
     if not group then return "" end
     local n = 0
@@ -11,9 +14,9 @@ function Guide.count(state, id)
     return "   "..n.."/"..#group[2]
 end
 
-function Guide.next(state, index)
+function Guide.next(state, index, direction)
     for i=1,#Q.jobs do
-        local j = (index+i-1)%#Q.jobs+1
+        local j = (index+i*(direction or 1)-1)%#Q.jobs+1
         local id = Q.jobs[j].id
         if not state.done[id] and (id~="drive" or state.coop)
             and (id~="crown" or Q.ready(state)) then return j end
@@ -21,12 +24,52 @@ function Guide.next(state, index)
     return #Q.jobs
 end
 
-function Guide.route(state, index, pos, held)
+function Guide.route(state, index, pos, held, now)
     local job = Q.jobs[index]
     if state.finished then return nil,"The whole flock is crowned!" end
     if job.id=="crown" then
         if not Q.ready(state) then return Q.crown,"Finish the other pranks first." end
         return Q.crown,job.hint
+    end
+    if job.id=="milk" then
+        if state.spill then return nil,"Watch the bottle!" end
+        local p,ready = Q.milkRun(state,now or state.started)
+        if ready and Q.distance(p,pos)<=Q.voice then return nil,"Quack now! Daisy is carrying a glass bottle." end
+        return p,ready and "Get close to Daisy and quack before she reaches the bakery." or job.hint
+    end
+    if job.id=="bowling" then
+        if state.rollAt then return nil,"Here it comes!" end
+        return Q.pumpkin,job.hint
+    end
+    if job.id=="picnic" then
+        local kind = Q.produce[held]
+        if kind and not state.picnic[kind] then
+            return Q.stations.picnic.pos,"Dodge the seller! Stash your loot in the basket across the river."
+        end
+        local want = state.picnic.fruit and "vegetable" or (state.picnic.veg and "fruit" or "fruit or vegetable")
+        if held then return nil,"Drop your item and grab a "..want.."." end
+        local point,distance
+        for id,category in pairs(Q.produce) do
+            local item=state.items[id]
+            if not state.picnic[category] and not item.owner and not item.used then
+                local d=Q.distance(pos,item.pos)
+                if not point or d<distance then point,distance=item.pos,d end
+            end
+        end
+        if not point then return nil,"Quack near the seller to help your friend escape." end
+        return point,"Take a "..want.." from the market. Another duck can lure the seller away with a quack."
+    end
+    if job.id=="pear" then
+        local phone = state.items.phone
+        if state.toss then return nil,"Waterproof? Let's find out." end
+        if held=="phone" then
+            if Q.canThrow(pos) then return nil,"Throw the Pear One into the river!" end
+            return Q.riverTarget(pos),"Head to either riverbank or a bridge. Use Throw when you reach the water."
+        end
+        if phone.owner then return nil,"A friend has the phone. Distract the butcher with a quack!" end
+        if held then return nil,"Drop what you're holding to make room for the phone." end
+        if phone.returnAt then return phone.pos,"Grab the dropped phone before it returns to the store." end
+        return phone.pos,job.hint
     end
     if job.id=="drive" then
         if not state.coop then return nil,"Bring a friend to unlock the getaway." end
@@ -75,10 +118,13 @@ function Guide.route(state, index, pos, held)
 end
 
 function Guide.verb(state,pos,held)
+    if held=="phone" and Q.canThrow(pos) then return "Throw" end
     local action = G.action(state,pos)
     if not held and action then return action=="keys" and "Steal" or "Board" end
     local id = Q.near(state,pos,held)
+    if id=="phone" and not state.items.phone.returnAt then return "Steal" end
     if held then return id and Q.stations[id].verb or "Drop" end
+    if id=="pumpkin" then return "Roll" end
     if id=="latch" then return "Peck "..state.pecks.."/3" end
     if id then return "Grab" end
     return "Use"

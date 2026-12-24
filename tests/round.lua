@@ -7,7 +7,7 @@ Vector3 = {new=v}
 math.clamp = math.clamp or function(n,a,b) return math.max(a,math.min(n,b)) end
 local shared = {Village="src.shared.Village",Getaway="src.shared.Getaway"}
 game = {GetService=function() return {DuckShared=shared} end}
-script = {Parent={Drive="src.server.Drive"}}
+script = {Parent={Seller="src.server.Seller",Drive="src.server.Drive"}}
 local Round = require("src.server.Round")
 local Q, G = require(shared.Village), require(shared.Getaway)
 local Guide = require("src.client.Guide")
@@ -32,13 +32,25 @@ test("solo checklist, alternative ingredients, title gating and restart",functio
     assert(r:act(1,Q.stations.mail.pos,"use",34)=="deliver")
     r:act(1,Q.items.key.home,"use",35)
     r:act(1,Q.stations.rescue.pos,"use",36)
-    assert(r.state.freed==36 and Q.ready(r.state))
+    assert(r.state.freed==36 and not Q.ready(r.state))
+    assert(r:act(1,Q.items.phone.home,"use",37)=="grab")
+    assert(r:act(1,v(-20,1.5,-9),"use",38)=="throw")
+    r:step({},39,0.1)
+    local p=Q.milkRun(r.state,40)
+    r:act(1,p,"quack",40)
+    r:act(1,Q.items.apple.home,"use",41)
+    r:act(1,Q.stations.picnic.pos,"use",42)
+    r:act(1,Q.items.cabbage.home,"use",43)
+    r:act(1,Q.stations.picnic.pos,"use",44)
+    r:act(1,Q.pumpkin,"use",45)
+    r:step({},47,0.1)
+    assert(Q.ready(r.state))
     assert(Q.jobs[Guide.next(r.state,6)].id=="crown")
-    r:act(1,Q.crown,"quack",38)
-    assert(r.state.score==7 and r.state.restart==62)
-    r:act(1,Q.crown,"quack",39)
-    assert(r.state.score==7 and r.state.restart==62)
-    assert(Round.new(62).state.score==0)
+    r:act(1,Q.crown,"quack",48)
+    assert(r.state.score==11 and r.state.restart==72)
+    r:act(1,Q.crown,"quack",49)
+    assert(r.state.score==11 and r.state.restart==72)
+    assert(Round.new(72).state.score==0)
 end)
 
 test("butcher guards latch, quack and three alternating pecks free ducks",function()
@@ -85,14 +97,14 @@ end)
 
 test("butcher confiscates loot, stream gives safe passage",function()
     local r=Round.new(0)
-    local p=Q.items.beet.home
+    local p=Q.items.key.home
     r:act(2,p,"use",10)
     r.keeper.pos=v(p.X,0,p.Z+2)
     assert(r:step({[2]=p},11,0.1)==2)
     assert(not Q.holding(r.state,2))
     r:act(2,p,"use",14)
     r:step({[2]=v(p.X,0,0)},15,0.1)
-    assert(not r.keeper.target and Q.holding(r.state,2)=="beet")
+    assert(not r.keeper.target and Q.holding(r.state,2)=="key")
 end)
 
 local function carReady()
@@ -102,7 +114,7 @@ local function carReady()
     r:step({G.pads[1],G.pads[1]},2,0.1)
     assert(not r.state.open)
     r:step({G.pads[1],G.pads[2]},3,0.1)
-    assert(r.state.open and Q.total(r.state)==8)
+    assert(r.state.open and Q.total(r.state)==12)
     assert(not r:act(1,G.start,"use",4))
     assert(r:act(2,G.key,"use",5)=="keys")
     assert(r:act(1,G.start,"use",6)=="steer")
@@ -130,7 +142,7 @@ test("two pad break-in, seat permissions, brake and disconnection",function()
     r:leave(2)
     assert(d.speed==0 and r.state.pedals==nil)
     r:step({G.start},10,0.1)
-    assert(Q.total(r.state)==7)
+    assert(Q.total(r.state)==11)
     assert(r:act(1,G.start,"use",11)=="exit")
 end)
 
@@ -169,9 +181,9 @@ end)
 test("drive blocks the co-op crown but never locks out a solo player",function()
     local r=Round.new(0)
     r:step({G.start,G.start},1,0.1)
-    for i=1,6 do r:finish(Q.jobs[i].id,2) end
+    for i=1,#Q.jobs-2 do r:finish(Q.jobs[i].id,2) end
     r:act(1,Q.crown,"quack",3)
-    assert(not r.state.finished and Guide.next(r.state,6)==7)
+    assert(not r.state.finished and Q.jobs[Guide.next(r.state,6)].id=="drive")
     r:step({Q.crown},4,0.1)
     r:act(1,Q.crown,"quack",5)
     assert(r.state.finished)
@@ -200,6 +212,144 @@ test("every activity has guidance and a partner can take an empty seat",function
     assert(r:act(1,G.start,"use",8)=="exit")
     assert(r:act(3,G.start,"use",9)=="steer")
     assert(s.steer==3 and s.pedals==2)
+end)
+
+test("Pear Store theft, land drop, handoff and delayed river credit",function()
+    local r=Round.new(0)
+    local phone=Q.items.phone.home
+    local land=v(-20,1.5,-17)
+    local bank=v(-20,1.5,-11)
+    assert(Guide.verb(r.state,phone)=="Steal")
+    assert(not r:act(1,bank,"use",1))
+    assert(r:act(1,phone,"use",2)=="grab")
+    assert(not r:act(2,phone,"use",2.1))
+    assert(Guide.verb(r.state,land,"phone")=="Drop")
+    assert(r:act(1,land,"use",3)=="drop")
+    assert(not r.state.toss and r.state.score==0)
+    assert(r:act(2,land,"use",4)=="grab")
+    assert(Guide.verb(r.state,bank,"phone")=="Throw")
+    assert(r:act(2,bank,"use",5)=="throw")
+    assert(Q.inCanal(r.state.toss.target))
+    assert(not Q.holding(r.state,2))
+    r:leave(2)
+    r:step({},5.6,0.1)
+    assert(not r.state.done.pear)
+    r:step({},5.8,0.1)
+    r:step({},9,0.1)
+    assert(r.state.done.pear and r.state.score==1)
+    assert(not r:act(1,phone,"use",10))
+end)
+
+test("throws from either bank and both bridges clear the deck",function()
+    for x=-62,62 do
+        for _,z in ipairs({-12,-8,0,8,12}) do
+            local p=v(x,1.5,z)
+            local target=Q.riverTarget(p)
+            assert(Q.canThrow(p) and Q.inCanal(target))
+            assert(math.abs(target.X)<=59 and math.abs(target.Z)<7)
+        end
+    end
+    assert(not Q.canThrow(Q.stations.pink.pos) and not Q.canThrow(v(0,0,34)))
+    local r=Round.new(0)
+    r:act(1,Q.items.phone.home,"use",1)
+    r:leave(1)
+    assert(r.state.items.phone.pos==Q.items.phone.home)
+end)
+
+test("milk courier only drops the bottle while carrying it, within earshot",function()
+    local r=Round.new(100)
+    local s=r.state
+    local p,carrying=Q.milkRun(s,101)
+    assert(not carrying)
+    r:act(1,p,"quack",101)
+    r:act(2,Q.spawn,"quack",103)
+    assert(not s.spill)
+    p,carrying=Q.milkRun(s,104)
+    assert(carrying)
+    r:act(1,p,"quack",104)
+    r:act(2,p,"quack",104.1)
+    assert(s.spill.at==104 and not s.done.milk)
+    r:step({},105,0.1)
+    local _,again=Q.milkRun(s,116)
+    assert(s.done.milk and not again and s.score==1)
+end)
+
+test("seller pursues produce, follows a decoy and confiscates overdue loot",function()
+    local r=Round.new(0)
+    local p=v(-41,1.5,-20)
+    r:act(1,Q.items.apple.home,"use",1)
+    r:step({p,Q.spawn},1.1,0.1)
+    assert(r.seller.target==1 and not r.keeper.target)
+    r:act(1,p,"quack",2)
+    assert(r.seller.target==1)
+    local decoy=v(-53,1.5,-17)
+    r:act(2,decoy,"quack",2.1)
+    local prev=r.seller.pos
+    r:step({p,decoy},2.2,0.1)
+    assert(not r.seller.target and r.seller.pos.X<prev.X)
+    r.seller.pos=p
+    r:step({p,decoy},3,0.1)
+    assert(Q.holding(r.state,1)=="apple")
+    local _,caught=r:step({p,decoy},7,0.1)
+    assert(caught==1 and not Q.holding(r.state,1))
+    assert(r.state.items.apple.pos==Q.items.apple.home)
+end)
+
+test("picnic needs both categories, accepts alternate goods and keeps other jobs solvable",function()
+    for _,fruit in ipairs({"berry","apple"}) do
+        for _,veg in ipairs({"cabbage","carrot","beet"}) do
+            local r=Round.new(0)
+            local basket=Q.stations.picnic.pos
+            r:act(1,Q.items[fruit].home,"use",1)
+            r:act(2,Q.items[veg].home,"use",1)
+            r:step({v(-40,1,0),v(-40,1,1)},2,0.1)
+            assert(not r.seller.target)
+            assert(r:act(1,basket,"use",3)=="deliver")
+            assert(not r.state.done.picnic and not Q.near(r.state,basket,"apple"))
+            assert(r:act(2,basket,"use",3)=="deliver")
+            assert(r.state.done.picnic and r.state.score==1)
+            assert(r.state.picnic.fruit==fruit and r.state.picnic.veg==veg)
+            assert(r:act(1,Q.items.carrot.home,"use",4)=="grab")
+            assert(r:act(1,Q.stations.mail.pos,"use",5)=="deliver")
+            assert(r:act(1,Q.items.berry.home,"use",6)=="grab")
+            assert(r:act(1,Q.stations.pink.pos,"use",7)=="deliver")
+        end
+    end
+end)
+
+test("pumpkin rolls from a peck or a running dash and scores once at the tins",function()
+    for _,method in ipairs({"use","dash"}) do
+        local r=Round.new(0)
+        assert(Guide.verb(r.state,Q.pumpkin)=="Roll")
+        if method=="use" then
+            assert(r:act(1,Q.pumpkin,"use",2)=="roll")
+        else
+            r:act(1,Q.spawn,"dash",1.4)
+            r:step({Q.pumpkin},2,0.1)
+        end
+        r:act(2,Q.pumpkin,"use",2.4)
+        assert(r.state.rollAt==2 and not r.state.done.bowling)
+        r:step({},3.3,0.1)
+        assert(r.state.score==1 and r.state.done.bowling)
+    end
+end)
+
+test("Xbox steering, trigger priority, drift filtering and reverse objective navigation",function()
+    Enum={KeyCode={ButtonR2="RT",ButtonL2="LT",Thumbstick1="LS"}}
+    local Controls=require("src.client.Controls")
+    local function signal(key,x,z) return {KeyCode=key,Position=v(x,0,z)} end
+    local left,right,drift=signal("LS",-0.6,0),signal("LS",0.8,0),signal("LS",-0.1,0)
+    local gas,brake=signal("RT",0,0.9),signal("LT",0,0.7)
+    assert(Controls.padVerb("steer",{left,gas})=="left")
+    assert(Controls.padVerb("steer",{right})=="right")
+    assert(Controls.padVerb("steer",{drift,brake})=="idle")
+    assert(Controls.padVerb("pedals",{left})=="idle")
+    assert(Controls.padVerb("pedals",{gas})=="gas")
+    assert(Controls.padVerb("pedals",{gas,brake})=="brake")
+    local s=Round.new(0).state
+    assert(Q.jobs[Guide.next(s,1,-1)].id=="bowling")
+    s.coop=true
+    assert(Q.jobs[Guide.next(s,1,-1)].id=="drive")
 end)
 
 print(n.." scenarios passed")

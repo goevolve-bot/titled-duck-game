@@ -38,9 +38,26 @@ function Controls:labels(buttons, pad)
         return Input.TouchEnabled and "" or key.."  "
     end
     buttons[1].Text = prefix("E","X").."Exit"
-    buttons[2].Text = prefix(self.map[3],"B")..self.map[1]
-    buttons[3].Text = prefix(self.map[4],"RB")..self.map[2]
+    buttons[2].Text = prefix(self.map[3],self.role=="steer" and "LS" or "RT")..self.map[1]
+    buttons[3].Text = prefix(self.map[4],self.role=="steer" and "LS" or "LT")..self.map[2]
     buttons[4].Visible = false
+end
+
+-- Thumbstick movement on foot stays with Roblox. While seated, filter stick
+-- drift and read triggers independently so braking wins if both are held.
+function Controls.padVerb(role,inputs)
+    local gas = false
+    for _,input in ipairs(inputs) do
+        local key,p=input.KeyCode,input.Position
+        if role=="steer" and key==Enum.KeyCode.Thumbstick1 then
+            if p.X < -0.25 then return "left" end
+            if p.X > 0.25 then return "right" end
+        elseif role=="pedals" and p.Z>0.12 then
+            if key==Enum.KeyCode.ButtonL2 then return "brake" end
+            if key==Enum.KeyCode.ButtonR2 then gas=true end
+        end
+    end
+    return gas and "gas" or "idle"
 end
 
 function Controls:tick(now)
@@ -52,7 +69,10 @@ function Controls:tick(now)
     local verb = "idle"
     if not Input:GetFocusedTextBox() then
         if pressed(3,self.map[4],Enum.KeyCode.ButtonR1) then verb=self.map[6]
-        elseif pressed(2,self.map[3],Enum.KeyCode.ButtonB) then verb=self.map[5] end
+        elseif pressed(2,self.map[3],Enum.KeyCode.ButtonB) then verb=self.map[5]
+        elseif Input.GamepadEnabled then
+            verb=Controls.padVerb(self.role,Input:GetGamepadState(Enum.UserInputType.Gamepad1))
+        end
     end
     if self.last~=verb or now>=self.nextSend then
         self.send(verb)

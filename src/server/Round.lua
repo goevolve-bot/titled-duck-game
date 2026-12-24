@@ -1,5 +1,6 @@
 -- Domain logic has no event connections or wall clock. Times are monotonic seconds.
 local Q = require(game:GetService("ReplicatedStorage").DuckShared.Village)
+local Seller = require(script.Parent.Seller)
 local Drive = require(script.Parent.Drive)
 local Round = {}
 Round.__index = Round
@@ -13,7 +14,8 @@ function Round.new(now)
     local items = {}
     for id in pairs(Q.items) do items[id] = fresh(id) end
     local round = setmetatable({
-        state = {items=items, done={}, cats={}, wheels={}, walks={}, messes={}, pecks=0, score=0, started=now},
+        state = {items=items, picnic={}, done={}, cats={}, wheels={}, walks={}, messes={}, pecks=0, score=0, started=now},
+        seller = Seller.new(),
         keeper = {pos=Q.patrol[1], nextStop=2, distractedUntil=0, target=nil},
         timers = {}, dirty = true,
     }, Round)
@@ -55,6 +57,7 @@ function Round:leave(uid)
         self.dirty = true
     end
     if self.keeper.target == uid then self.keeper.target = nil end
+    if self.seller.target==uid then self.seller.target=nil end
     self.timers[uid] = nil
 end
 
@@ -65,6 +68,12 @@ function Round:act(uid, pos, action, now)
     local state, keeper = self.state, self.keeper
     if action == "quack" then
         t.quack = now + 0.85
+        local courier,carrying = Q.milkRun(state,now)
+        if carrying and Q.distance(pos,courier)<=Q.voice then
+            state.spill = {pos=courier,at=now}
+            self.dirty = true
+        end
+        local distracted = self.seller:distract(state,uid,pos,now)
         self:mark(state.cats, Q.cats, "cats", pos, Q.voice, now)
         if Q.distance(pos, keeper.pos) <= Q.voice + 3 and now >= keeper.distractedUntil + 2 then
             keeper.distractedUntil = now + 2.5
@@ -77,6 +86,7 @@ function Round:act(uid, pos, action, now)
                 return "quack", "Finish the other pranks to claim your title."
             end
         end
+        if distracted then return "quack","The seller is looking your way!" end
         return "quack"
     elseif action == "poo" then
         t.poo = now + Q.pooCooldown
@@ -98,6 +108,7 @@ function Round:act(uid, pos, action, now)
     elseif action == "dash" then
         t.dash, t.fastUntil = now + Q.restTime, now + Q.sprintTime
         self:mark(state.wheels, Q.wheels, "wind", pos, 6, now)
+        if Q.byPumpkin(state,pos) then state.rollAt,self.dirty=now,true end
         return "dash"
     elseif action ~= "use" or state.finished then
         return
@@ -115,6 +126,21 @@ function Round:act(uid, pos, action, now)
     if held then
         local item = state.items[held]
         item.owner = nil
+        if held=="phone" and Q.canThrow(pos) then
+            -- Remove it from circulation immediately, but award the prank only at impact.
+            item.used = true
+            state.toss = {uid=uid, start=V(pos.X,pos.Y+0.5,pos.Z), target=Q.riverTarget(pos), at=now}
+            self.dirty = true
+            return "throw"
+        end
+        if near=="picnic" then
+            state.picnic[Q.produce[held]] = held
+            -- Replenish this stall so mailing a carrot or dyeing the fountain stays possible.
+            state.items[held] = fresh(held)
+            if state.picnic.fruit and state.picnic.veg then self:finish("picnic",now) end
+            self.dirty = true
+            return "deliver"
+        end
         if near then
             item.used = true
             self:finish(near, now)
@@ -124,6 +150,9 @@ function Round:act(uid, pos, action, now)
         end
         self.dirty = true
         return near and "deliver" or "drop"
+    elseif near=="pumpkin" then
+        state.rollAt,self.dirty = now,true
+        return "roll"
     elseif near == "latch" then
         if now >= keeper.distractedUntil and Q.distance(pos,keeper.pos) <= 19 then
             return nil, "The butcher is watching. Quack nearby or leave a surprise in his path."
@@ -140,6 +169,12 @@ function Round:act(uid, pos, action, now)
         local item = state.items[near]
         item.owner, item.returnAt = uid, nil
         self.dirty = true
+        if near=="phone" then
+            return "grab", "Pear One acquired! Get to the river and press Throw."
+        end
+        if Q.produce[near] then
+            return "grab","Run! Dash across the river or have a friend quack near the seller."
+        end
         return "grab", "The butcher wants that back! Quack or dash away."
     end
 end
@@ -147,6 +182,15 @@ end
 -- The butcher sticks to the unobstructed lane between the stalls and the water.
 function Round:step(positions, now, dt, connected)
     local state, k = self.state, self.keeper
+    if state.toss and not state.done.pear and now>=state.toss.at+Q.throwTime then
+        self:finish("pear",now)
+    end
+    if state.spill and not state.done.milk and now>=state.spill.at+Q.spillTime then
+        self:finish("milk",now)
+    end
+    if state.rollAt and not state.done.bowling and now>=state.rollAt+Q.rollTime then
+        self:finish("bowling",now)
+    end
     local changed, result = self.drive:step(positions,now,dt,connected)
     if changed then self.dirty = true end
     if result=="won" then self:finish("drive",now) end
@@ -173,14 +217,22 @@ function Round:step(positions, now, dt, connected)
         local t = self.timers[uid]
         if t and now < t.fastUntil then
             self:mark(state.wheels, Q.wheels, "wind", pos, 6, now)
+            if Q.byPumpkin(state,pos) then state.rollAt,self.dirty=now,true end
         end
-        if pos.Z < -8 and now >= k.distractedUntil and Q.holding(state, uid) then
+        local held = Q.holding(state,uid)
+        if pos.Z < -8 and now >= k.distractedUntil and held and not Q.produce[held] then
             local d = Q.distance(pos, k.pos)
             if d < nearest then target, nearest = uid, d end
         end
     end
+    local shopper = self.seller:step(state,positions,now,dt)
+    if shopper then
+        local id = Q.holding(state,shopper)
+        state.items[id] = fresh(id)
+        self.dirty = true
+    end
     k.target = target
-    if now < k.distractedUntil then return end
+    if now < k.distractedUntil then return nil,shopper end
     local goal, speed = Q.patrol[k.nextStop], 5
     if target then
         local p = positions[target]
@@ -191,13 +243,14 @@ function Round:step(positions, now, dt, connected)
             state.items[held] = fresh(held)
             k.distractedUntil, k.target = now + 2, nil
             self.dirty = true
-            return target
+            return target,shopper
         end
     elseif Q.distance(k.pos, goal) < 0.3 then
         k.nextStop = 3 - k.nextStop
     end
     local d = Q.distance(goal, k.pos)
     if d > 0.01 then k.pos = k.pos:Lerp(goal, math.min(1, speed * dt / d)) end
+    return nil,shopper
 end
 
 return Round

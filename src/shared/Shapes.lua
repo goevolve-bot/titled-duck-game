@@ -73,4 +73,12 @@ function Shapes.sign(parent, label, size, frame, background, ink)
     return board
 end
 
+-- Original pear mark used on packaging, the storefront and the launch phone.
+function Shapes.pear(parent, frame, size, color)
+    Shapes.ball(parent,"Pear",V(0.92,0.88,0.24)*size,frame*CF(0,-0.17*size,0),color)
+    Shapes.ball(parent,"Pear",V(0.61,0.87,0.23)*size,frame*CF(0,0.12*size,0),color)
+    Shapes.ball(parent,"Leaf",V(0.49,0.24,0.14)*size,
+        frame*CF(0.21*size,0.66*size,0)*CFrame.Angles(0,0,0.44),color)
+end
+
 return Shapes

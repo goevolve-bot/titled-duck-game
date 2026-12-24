@@ -158,13 +158,29 @@ end
 
 function Actors.loot(parent, id)
     local m = model(parent,id)
-    if id == "key" then
+    if id=="phone" then
+        part(m,"Lilac case",V(1.07,1.82,0.2),V(0,0,0),"A69FDB")
+        part(m,"Bezel",V(1.01,1.76,0.06),V(0,0,0.11),ink)
+        part(m,"Screen",V(0.89,1.59,0.06),V(0,0,0.15),"52C39B")
+        S.pear(m,CF(0,0,0.17),0.56,paper)
+        S.pear(m,CF(0,-0.12,-0.11),0.42,paper)
+        for i=1,2 do ball(m,"Lens",V(0.23,0.23,0.14),V(-0.32,1-i*0.28,-0.12),ink) end
+    elseif id == "key" then
         for i=1,8 do
             local a = i*math.pi/4
             part(m,"Bow",V(0.32,0.16,0.16),CF(-0.46,0,0)*rot(0,0,a)*CF(0,0.32,0),yolk)
         end
         part(m,"Shaft",V(1.12,0.18,0.18),V(0.36,0,0),yolk)
         for i=1,2 do part(m,"Bit",V(0.16,0.33,0.16),V(0.23+i*0.3,-0.15,0),yolk) end
+    elseif id=="cabbage" then
+        ball(m,"Heart",V(1.33,1.3,1.36),V(0,0,0),"B7D863")
+        for i=1,6 do
+            ball(m,"Leaf",V(1.07,1.2,0.45),rot(0,i*math.pi/3,0)*CF(0,-0.14,0.46),"81B75E")
+        end
+    elseif id=="apple" then
+        for _,s in ipairs({-1,1}) do
+            ball(m,"Apple",V(1.05,1.38,1.27),V(0.21*s,0,0),"D74F46")
+        end
     elseif id == "carrot" then
         for i=0,3 do
             local d = 0.88-i*0.19
@@ -174,7 +190,7 @@ function Actors.loot(parent, id)
         ball(m,"Fruit",V(1.28,1.25,1.23),V(0,0,0),id=="beet" and "A34270" or "EF485A")
         if id == "beet" then ball(m,"Root",V(0.34,0.55,0.34),V(0,-0.57,0),"B95275") end
     end
-    if id ~= "key" then
+    if id ~= "key" and id ~= "phone" then
         for _,s in ipairs({-1,1}) do
             ball(m,"Leaf",V(0.4,0.84,0.37),CF(0.19*s,0.77,0)*rot(0,0,-s*0.64),"58994F")
         end

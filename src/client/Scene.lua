@@ -2,6 +2,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("DuckShared")
 local Q, S = require(Shared:WaitForChild("Village")), require(Shared:WaitForChild("Shapes"))
 local G = require(Shared:WaitForChild("Getaway"))
+local Market = require(script.Parent:WaitForChild("Market"))
 local Car = require(script.Parent:WaitForChild("Car"))
 local A = require(script.Parent:WaitForChild("Actors"))
 local V, CF, rot = Vector3.new, CFrame.new, CFrame.Angles
@@ -48,6 +49,7 @@ function Scene.new()
     local self = setmetatable({root=root, cats={}, wheels={}, walks={}, loot={}, flock={}, gates={},
         ducks={}, butcherPos=Q.patrol[1], goal=Q.patrol[1], distracted=0, facing=rot(0,math.pi,0)},Scene)
     self.car = Car.new(root)
+    self.market = Market.new(root)
     self.confetti = {}
     local colors = {"FFB049","FE788D","7FDAD2","AA98D6","FAEABE"}
     for i=1,42 do
@@ -89,6 +91,7 @@ end
 
 function Scene:update(state)
     self.state = state
+    self.market:update(state)
     for i, tag in ipairs(self.walks) do tag.Text = state.walks[tostring(i)] and "" or "Poo here" end
     for i, cat in ipairs(self.cats) do cat.tag.Text = state.cats[tostring(i)] and "Mew!" or "Zzz" end
     for i, w in ipairs(self.wheels) do w.tag.Text = state.wheels[tostring(i)] and "" or "Dash" end
@@ -175,7 +178,9 @@ function Scene:draw(now, dt, pos, waypoint)
     for id, obj in pairs(self.loot) do
         local item = state.items[id]
         local owner = item.owner and self.ducks[item.owner]
-        if item.used or (item.owner and not owner) then
+        if id=="phone" and state.toss and now<state.toss.at+Q.throwTime then
+            -- The throw animation owns the phone until impact.
+        elseif item.used or (item.owner and not owner) then
             obj.model.Parent = nil
         else
             obj.model.Parent = self.root
@@ -184,6 +189,10 @@ function Scene:draw(now, dt, pos, waypoint)
                 (CF(item.pos+V(0,0.41+math.sin(now*3)*0.09,0))*rot(0,math.sin(now)*0.44,0.19)))
         end
     end
+    self.market:drawSeller(now,dt)
+    self.market:drawMilk(state,now)
+    self.market:drawPumpkin(state,now)
+    self.market:drawThrow(state,now,self.loot.phone)
     local elapsed = state.freed and now-state.freed or 0
     for s,door in pairs(self.gates) do
         door:PivotTo(CF(s*(2.5+math.clamp(elapsed*1.5,0,1)*5),0,-25.65))
